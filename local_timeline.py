@@ -162,6 +162,14 @@ class LocalTimeline:
                     or sorted(proposed) != ids):
                 return None
             ordered = sorted((source_order[i - 1] for i in proposed), key=explicit_position)
+            # Do not reverse tied actions linked by an inferred date.
+            for previous, current in zip(events, events[1:]):
+                if (current.get('basis', '').startswith('Date inferred') and
+                        previous.get('date') == current.get('date') and
+                        not (previous.get('time') and current.get('time')) and
+                        explicit_position(previous) == explicit_position(current) and
+                        ordered.index(previous) > ordered.index(current)):
+                    return None
             questions = list(record['questions'])
             questions[-1] = 'Do any dates, times or accounts conflict? Check the draft before confirming it.'
             return validate_record({**record, 'summary': 'Here is a draft of your story in time order. Check the order and fill in any missing details.',

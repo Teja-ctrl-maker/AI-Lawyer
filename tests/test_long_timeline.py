@@ -25,6 +25,11 @@ class LongTimelineTests(unittest.TestCase):
         self.assertEqual(record['asked'], ['Can I complain?'])
         self.assertEqual(record['goal'], 'I want a refund.')
         self.assertEqual(record['evidence'], ['I have the invoice'])
+        model = LocalTimeline()
+        model.process = Mock()
+        model.process.poll.return_value = None
+        model._structured_reply = Mock(return_value={'order': [2, 1]})
+        self.assertIsNone(model.organise(record, ' '.join(e['description'] for e in record['events'])))
         updated = core.offline_intake('I have another screenshot.', '', record)
         self.assertEqual(updated['events'], record['events'])
         self.assertEqual(len(updated['evidence']), 2)
