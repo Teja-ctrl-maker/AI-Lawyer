@@ -13,7 +13,7 @@ import time
 import urllib.parse
 import core
 import accounts
-from chat_handoff import ChatHandoff, INSTRUCTIONS, LIFETIME_SECONDS, RECORD_FORMAT, ROUTE
+from chat_handoff import ChatHandoff, LIFETIME_SECONDS, RECORD_FORMAT, ROUTE
 from case_intelligence import catalogue_excerpts, compare_record, compare_review, fact_map, next_question, review_snapshot
 from evidence_plan import build_evidence_plan
 from court_guidance import build_court_guidance
@@ -233,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
         plugin = self.chat_plugin
         if path=='/api/config':
             return self.respond({'live':self.live_enabled(),'accounts':self.accounts_enabled,'guest_idle_seconds':GUEST_IDLE_SECONDS,
-                'model':os.getenv('LAWYER_MODEL','Not configured'),'build':core.BUILD_ID,'chat_handoff':True,
+                'model':os.getenv('LAWYER_MODEL','Not configured'),'build':core.BUILD_ID,
                 'chat_plugin':plugin is not None,
                 'sample':core.DEMO_STORY,'source_count':len(core.sources()),'document_formats':FORMATS})
         if plugin and path in ('/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'):
@@ -302,10 +302,10 @@ class Handler(BaseHTTPRequestHandler):
                 handoff = next((session.chat_handoff for session in GUESTS.values()
                                 if session.plugin_owner == owner and session.deadline > now and session.chat_handoff
                                 and session.chat_handoff.deadline > now), None)
-                if handoff is None or handoff.code is None or not isinstance(arguments, dict):
+                if handoff is None or handoff.case_ref is None or not isinstance(arguments, dict):
                     raise ValueError('No shared case.')
                 if name == 'read_shared_case' and not arguments:
-                    return {'case_ref':handoff.code,'case_input':handoff.inputs,'record_format':RECORD_FORMAT}
+                    return {'case_ref':handoff.case_ref,'case_input':handoff.inputs,'record_format':RECORD_FORMAT}
                 if name == 'submit_timeline_draft' and handoff.matches(arguments.get('case_ref')):
                     handoff.submit(arguments.get('record'))
                     return {'status':'ready','message':'The unconfirmed timeline is ready on the Case Companion website.'}
@@ -346,18 +346,6 @@ class Handler(BaseHTTPRequestHandler):
             expire_guests()
             if self.path == '/mcp' and self.chat_plugin:
                 return self.plugin_rpc(payload)
-            if self.path in (ROUTE + 'read', ROUTE + 'submit'):
-                with LOCK:
-                    handoff = next((session.chat_handoff for session in GUESTS.values()
-                                    if not session.plugin_owner and session.chat_handoff
-                                    and session.chat_handoff.matches(payload.get('code'))), None)
-                    if handoff is None:
-                        return self.respond({'error':'The handoff code is invalid, expired or already used.'}, 404)
-                    if self.path == ROUTE + 'read':
-                        return self.respond({'instructions':INSTRUCTIONS, 'case_input':handoff.inputs,
-                                             'record_format':RECORD_FORMAT})
-                    handoff.submit(payload.get('record'))
-                    return self.respond({'status':'ready'})
             if self.path == '/api/guest':
                 return self.start_session()
             if self.path in ('/api/register', '/api/login'):
@@ -379,23 +367,20 @@ class Handler(BaseHTTPRequestHandler):
                         return self.respond({'status':'closed'})
                     return self.respond({'status':'ready' if handoff.record else 'pending'})
                 GUESTS[guest].deadline = time.monotonic() + GUEST_IDLE_SECONDS
-            if self.path in (ROUTE + 'start', ROUTE + 'plugin-share'):
-                via_plugin = self.path == ROUTE + 'plugin-share'
-                owner = self.chat_plugin.browser_owner(self.headers) if via_plugin and self.chat_plugin else None
-                if via_plugin and not owner:
+            if self.path == ROUTE + 'plugin-share':
+                owner = self.chat_plugin.browser_owner(self.headers) if self.chat_plugin else None
+                if not owner:
                     return self.respond({'error':'Link this browser using the private Case Companion plugin in ChatGPT first.'}, 403)
                 handoff = ChatHandoff.start(payload)
                 with LOCK:
                     if not session_active(guest):
                         return self.respond({'error':'Your guest session ended.'}, 401)
-                    if owner and any(other != guest and session.plugin_owner == owner and session.chat_handoff
-                                     for other, session in GUESTS.items()):
+                    if any(other != guest and session.plugin_owner == owner and session.chat_handoff
+                           for other, session in GUESTS.items()):
                         return self.respond({'error':'A different tab already has a shared case. Finish or cancel it there.'}, 409)
                     GUESTS[guest].chat_handoff = handoff
                     GUESTS[guest].plugin_owner = owner
-                if via_plugin:
-                    return self.respond({'status':'pending', 'expires_in':LIFETIME_SECONDS})
-                return self.respond({'code':handoff.code, 'expires_in':LIFETIME_SECONDS})
+                return self.respond({'status':'pending', 'expires_in':LIFETIME_SECONDS})
             if self.path == ROUTE + 'cancel':
                 with LOCK:
                     session = GUESTS.get(guest)
@@ -420,9 +405,9 @@ class Handler(BaseHTTPRequestHandler):
                     if from_chat:
                         handoff = GUESTS[guest].chat_handoff
                         if handoff is None or handoff.deadline <= time.monotonic():
-                            return self.respond({'error':'Start a new ChatGPT handoff first.'}, 404)
-                        if GUESTS[guest].plugin_owner and (not self.chat_plugin or
-                                self.chat_plugin.browser_owner(self.headers) != GUESTS[guest].plugin_owner):
+                            return self.respond({'error':'Share a case with the private ChatGPT plugin first.'}, 404)
+                        owner = self.chat_plugin.browser_owner(self.headers) if self.chat_plugin else None
+                        if not owner or owner != GUESTS[guest].plugin_owner:
                             return self.respond({'error':'Open the draft in the browser that shared the case.'}, 403)
                         if handoff.record is None:
                             return self.respond({'pending':True})

@@ -42,17 +42,9 @@ Sharing sends the story and any evidence included in the share to your selected 
 
 In Codex desktop, add the same `/mcp` URL as a Streamable HTTP server and leave bearer-token and header fields blank. Select **Authenticate** and enter the existing linking key on the Case Companion approval page. Open Case Companion in the same browser profile that received the approval page. [Codex MCP authentication](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 
-### Use an active ChatGPT conversation with a handoff code
-
-1. On **Your account**, add the story and any evidence you choose to share. Open **Organise with ChatGPT → Create handoff code**.
-2. Paste the generated instruction into a ChatGPT or Codex conversation that can make HTTPS POST requests. It reads the case, prepares a timeline and submits it using the same temporary code. The deployment needs no model API key for this workflow.
-3. When the conversation confirms submission, select **Load ChatGPT draft** on the same Case Companion tab. Review and confirm the timeline to open the usual legal review.
-
-The code grants temporary access to this case. It expires after ten minutes and is invalidated on submission, cancellation or session end. Take particular care with identifying details because the material goes into the ChatGPT conversation you select. Case Companion validates the draft and PDF references before you see it. Legal citations and document drafts still come from the existing review workflow. See [project structure](docs/PROJECT_STRUCTURE.md) for the handoff routes.
-
 ## Host the reviewer demo
 
-The hosted build runs the case workflow in one Waitress process behind managed HTTPS and accepts guest sessions. The offline workflow and ChatGPT handoff require no model API key. Direct Live AI is available after the service variables are configured and the user opts in. Active cases expire after 30 minutes of inactivity and clear when the process restarts. Reviewers can use the sample or enter fictional facts, and can save the generated Word draft or encrypted chat file on their device.
+The hosted build runs the case workflow in one Waitress process behind managed HTTPS and accepts guest sessions. The offline workflow and private ChatGPT plugin require no model API key. Direct Live AI is available after the service variables are configured and the user opts in. Active cases expire after 30 minutes of inactivity and clear when the process restarts. Reviewers can use the sample or enter fictional facts, and can save the generated Word draft or encrypted chat file on their device.
 
 1. In Render, create a **Blueprint** from this repository. [Blueprint setup](https://render.com/docs/infrastructure-as-code)
 2. Review the compute plan before activating it. The supplied `render.yaml` selects Starter for a review link that stays awake between visits. Select Free if a cold start is acceptable. [Render service behavior](https://render.com/docs/faq)

@@ -48,19 +48,6 @@
   <button id="cancelPlugin" class="quiet" hidden>Cancel shared case</button>
   <p id="pluginStatus" class="fine" role="status"></p>
 </details>
-<details id="chatHandoff" class="evidence-options" hidden>
-  <summary>Organise with ChatGPT</summary>
-  <p class="fine">The code lets an active ChatGPT conversation read this story, evidence notes and relevant excerpts from selected PDF pages. Share it only in your own chat. The code expires after 10 minutes.</p>
-  <button id="startHandoff" class="secondary">Create handoff code</button>
-  <div id="handoffPanel" hidden>
-    <label for="handoffPrompt">Copy this instruction into your connected ChatGPT conversation</label>
-    <textarea id="handoffPrompt" rows="5" readonly autocomplete="off" spellcheck="false"></textarea>
-    <button id="receiveHandoff" class="secondary">Load ChatGPT draft</button>
-    <button id="cancelHandoff" class="quiet">Cancel handoff</button>
-    <p class="fine">Loading the draft starts a new case in this tab.</p>
-    <p id="handoffStatus" class="fine" role="status"></p>
-  </div>
-</details>
 </article>
 <div id="caseReview" hidden class="card review"><h2>Review your timeline</h2><div id="timelineChanges"></div>
 <div id="caseContent"></div>
@@ -185,4 +172,4 @@
   <p class="fine">Check this page number against the original file if you need the full page.</p>
   <pre id="passageText" class="source-text"></pre>
 </dialog>
-<div id="printArea"></div><script src="/app.js?v=private-chat-plugin"></script></body></html>
+<div id="printArea"></div><script src="/app.js?v=private-chat-plugin-v2.2"></script></body></html>

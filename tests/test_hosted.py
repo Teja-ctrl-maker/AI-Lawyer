@@ -126,7 +126,7 @@ class HostedDemoTests(unittest.TestCase):
             post('chat-handoff/plugin-share', other | {'story': 'Different case.'}, expected=409)
             case = json.loads(rpc('tools/call', read)['content'][0]['text'])
             self.assertEqual(case['case_input']['story'], story)
-            post('chat-handoff/read', {'code': case['case_ref']}, headers={}, expected=404)
+            post('chat-handoff/read', owner | {'code': case['case_ref']}, expected=404)
             self.assertEqual(post('chat-handoff/plugin-status', owner)['status'], 'pending')
             record = core.offline_intake(story, '')
             submit = {'name': 'submit_timeline_draft', 'arguments': {'case_ref': case['case_ref'], 'record': record}}
@@ -141,7 +141,10 @@ class HostedDemoTests(unittest.TestCase):
             draft = post('chat-handoff/receive', owner)
             self.assertEqual([event['date'] for event in draft['record']['events']], ['2026-03-06', '2026-03-08'])
             self.assertEqual(post('chat-handoff/plugin-status', owner)['status'], 'closed')
-            post('confirm', owner | {'id': draft['id'], 'record': draft['record']})
+            received = owner | {'id': draft['id']}
+            post('analyse', received, expected=400)
+            self.assertTrue(post('confirm', received | {'record': draft['record']})['confirmed'])
+            post('analyse', received)
             model.assert_not_called()
 
     def test_codex_oauth_requires_registered_loopback_and_binds_code_to_exact_redirect(self):
@@ -227,38 +230,17 @@ class HostedDemoTests(unittest.TestCase):
             finally:
                 post('guest-end', {'guest': guest})
 
-    def test_chatgpt_handoff_keeps_the_draft_in_its_original_session(self):
+    def test_manual_handoff_is_unavailable(self):
         app = hosted.create_app(self.origin)
+        self.assertNotIn('chat_handoff', json.loads(self.call(app, '/api/config')[2]))
+        self.assertNotIn(b'Create handoff code', self.call(app, '/')[2])
 
-        def post(path, payload, expected=200):
-            status, headers, body = self.call(app, '/api/' + path, payload, origin=self.origin)
-            self.assertEqual(status, expected, body)
-            self.assertEqual(headers['Cache-Control'], 'no-store')
-            return json.loads(body)
-
-        owner = {'guest': post('guest', {})['guest']}
-        other = {'guest': post('guest', {})['guest']}
-        story = 'On 8 March 2026 the kettle stopped working. I bought it on 6 March 2026.'
-        try:
-            with patch('core.model_json') as model:
-                started = post('chat-handoff/start', owner | {'story': story})
-                access = {'code': started['code']}
-                self.assertEqual(post('chat-handoff/read', access)['case_input']['story'], story)
-                self.assertTrue(post('chat-handoff/receive', owner)['pending'])
-                post('chat-handoff/receive', other, 404)
-                record = core.offline_intake(story, '')
-                record['events'][0]['basis'] = '[D9 p.1]'
-                post('chat-handoff/submit', access | {'record': record}, 400)
-                record['events'][0]['basis'] = 'Reported account'
-                post('chat-handoff/submit', access | {'record': record})
-                post('chat-handoff/read', access, 404)
-                post('chat-handoff/submit', access | {'record': record}, 404)
-                draft = post('chat-handoff/receive', owner)
-                case = owner | {'id': draft['id']}
-                post('analyse', case, 400)
-                self.assertTrue(post('confirm', case | {'record': draft['record']})['confirmed'])
-                post('analyse', case)
-                model.assert_not_called()
-        finally:
-            post('guest-end', owner)
-            post('guest-end', other)
+        status, _, body = self.call(app, '/api/guest', {}, origin=self.origin)
+        self.assertEqual(status, 200)
+        guest = {'guest': json.loads(body)['guest']}
+        self.addCleanup(self.call, app, '/api/guest-end', guest, origin=self.origin)
+        for action in ('start', 'read', 'submit'):
+            with self.subTest(action=action):
+                payload = guest | {'story': 'A fictional story.', 'code': 'x' * 32}
+                status, _, _ = self.call(app, '/api/chat-handoff/' + action, payload, origin=self.origin)
+                self.assertEqual(status, 404)

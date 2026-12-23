@@ -7,7 +7,6 @@ let guestToken = null;
 let accountUsername = null;
 let idleTimer;
 let lockedButtons = [];
-let handoffInput = null;
 let pluginRun = null;
 let pluginTimer;
 
@@ -385,61 +384,26 @@ $('evidenceFile').onchange = async () => {
 };
 $('intake').onclick=()=>task(async()=>{const result=await request('intake',{story:$('story').value,evidence:$('evidence').value,language:$('language').value,demo,documents:demo?[]:selectedPages()});if (!caseId) { $('procedureStage').value='unknown'; $('procedureDetails').value=''; updateProcedureQuestion(); } caseId=result.id;record=result.record;insights=result.insights;timelineChanges=null;reviewSnapshot=null;rememberDraft();remember('You', 'Story and evidence', [$('story').value, $('evidence').value].filter(Boolean).join('\n\n'));remember('Case Companion', 'Case summary and timeline', recordText(record));resetAnalysis();unlocked=0;$('mode').textContent=result.mode;$('documentOutput').hidden=true;renderRecord();$('caseReview').scrollIntoView({behavior:'smooth'});});
 
-function clearHandoffPanel() {
-    handoffInput = null;
-    $('handoffPrompt').value = '';
-    $('handoffStatus').textContent = '';
-    $('handoffPanel').hidden = true;
-}
-
 function shareInput() {
     return {story: $('story').value, evidence: $('evidence').value,
         language: $('language').value, documents: selectedPages()};
 }
 
-$('startHandoff').onclick = () => task(async () => {
-    const input = shareInput();
-    const {code} = await request('chat-handoff/start', input);
-    clearPluginPanel();
-    handoffInput = input;
-    $('handoffPrompt').value = `Use the Case Companion handoff at ${location.origin}. ` +
-        `POST JSON {"code":"${code}"} to /api/chat-handoff/read. Read the returned case and instructions, ` +
-        `prepare a draft in the returned record_format, then POST JSON with the same code and ` +
-        `the draft as record to /api/chat-handoff/submit. Use the code only for these two requests.`;
-    $('handoffStatus').textContent = 'Waiting for ChatGPT to prepare the draft.';
-    $('handoffPanel').hidden = false;
-    $('handoffPrompt').select();
-});
-
-$('receiveHandoff').onclick = () => task(async () => {
-    const result = await request('chat-handoff/receive');
-    if (result.pending) {
-        $('handoffStatus').textContent = 'The draft is still pending. Try again after ChatGPT confirms it sent the draft.';
-        return;
-    }
-    loadHandoffDraft(result, handoffInput, 'ChatGPT handoff');
-});
-
-function loadHandoffDraft(result, input, mode) {
+function loadPluginDraft(result, input) {
     clearCaseScreen();
     caseId = result.id;
     record = result.record;
     insights = result.insights;
-    $('story').value = input?.story || '';
-    $('evidence').value = input?.evidence || '';
+    $('story').value = input.story;
+    $('evidence').value = input.evidence;
     $('language').value = result.language;
     restorePassages(result.documents);
     remember('You', 'Story and evidence', [$('story').value, $('evidence').value].filter(Boolean).join('\n\n'));
     remember('ChatGPT', 'Draft timeline', recordText(record));
-    $('mode').textContent = mode;
+    $('mode').textContent = 'Private ChatGPT plugin';
     renderRecord();
     $('caseReview').scrollIntoView({behavior:'smooth'});
 }
-
-$('cancelHandoff').onclick = () => task(async () => {
-    await request('chat-handoff/cancel');
-    clearHandoffPanel();
-});
 
 function clearPluginPanel() {
     clearTimeout(pluginTimer);
@@ -475,7 +439,7 @@ async function checkPluginDraft(run) {
                 fields.forEach(([field]) => field.disabled = true);
                 try {
                     const draft = await request('chat-handoff/receive');
-                    loadHandoffDraft(draft, run.input, 'Private ChatGPT plugin');
+                    if (!draft.pending) loadPluginDraft(draft, run.input);
                 } finally {
                     fields.forEach(([field, disabled]) => field.disabled = disabled);
                 }
@@ -496,7 +460,6 @@ $('sharePlugin').onclick = () => task(async () => {
     const input = shareInput();
     const run = {input, caseId, record, editorText: $('recordEditor').value, guest: guestToken};
     const {expires_in} = await request('chat-handoff/plugin-share', input);
-    clearHandoffPanel();
     clearPluginPanel();
     run.expires = Date.now() + expires_in * 1000;
     pluginRun = run;
@@ -703,7 +666,6 @@ $('print').onclick = () => {
     window.print();
 };
 function clearCaseScreen() {
-    clearHandoffPanel();
     clearPluginPanel();
     caseId = null;
     record = null;
@@ -741,7 +703,7 @@ function clearCaseScreen() {
     show(0);
 }
 $('clear').onclick = () => task(async () => {
-    if (handoffInput || pluginRun) await request('chat-handoff/cancel');
+    if (pluginRun) await request('chat-handoff/cancel');
     if (caseId) await request('clear');
     clearCaseScreen();
 });
@@ -826,7 +788,6 @@ window.addEventListener('pageshow', event => {
 });
 fetch('/api/config').then(r=>r.json()).then(c=>{
     config=c;
-    $('chatHandoff').hidden = !c.chat_handoff;
     $('chatPlugin').hidden = !c.chat_plugin;
     $('accountForm').hidden = c.accounts === false;
     $('demoInstructions').hidden = c.accounts !== false;

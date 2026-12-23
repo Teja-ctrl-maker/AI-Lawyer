@@ -1,4 +1,4 @@
-"""Short-lived, user-initiated handoffs to an active ChatGPT session."""
+"""Short-lived case sharing and draft validation for the private MCP plugin."""
 from dataclasses import dataclass
 import json
 import re
@@ -29,7 +29,7 @@ RECORD_FORMAT = {
 
 @dataclass
 class ChatHandoff:
-    code: str | None
+    case_ref: str | None
     deadline: float
     inputs: dict
     documents: list
@@ -55,9 +55,9 @@ class ChatHandoff:
         if refs - {page['ref'] for page in self.inputs['selected_pdf_passages']}:
             raise ValueError('The draft cited a PDF page outside the shared excerpts.')
         self.record = record
-        self.code = None
+        self.case_ref = None
         self.inputs = {'language': self.inputs['language']}
 
-    def matches(self, code):
-        return (self.code is not None and isinstance(code, str) and len(code) == 32
-                and code.isascii() and secrets.compare_digest(self.code, code))
+    def matches(self, case_ref):
+        return (self.case_ref is not None and isinstance(case_ref, str) and len(case_ref) == 32
+                and case_ref.isascii() and secrets.compare_digest(self.case_ref, case_ref))
