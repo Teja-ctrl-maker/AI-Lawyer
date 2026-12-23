@@ -20,42 +20,9 @@ python server.py
 
 Open the localhost address printed in the terminal, then choose **Sign in**, **Create account**, or **Continue as guest**. Select **Try a sample**, then **Organise my story**. Review and confirm the structured account. On the legal screen, choose where the matter stands and select **Explore relevant laws**. The fictional sample uses scripted analysis and guided practice.
 
-## Live AI
+## Try the reviewer demo
 
-Copy `.env.example` to `.env`, set `LAWYER_API_KEY` to an OpenAI project key, and restart. The example uses `gpt-5.6-luna` at `https://api.openai.com/v1`. `LAWYER_MAX_TOKENS=3000` caps each completion. Store credentials in the ignored local `.env` file. For Railway, set the same model, base and key in the production service's Variables, set `CASE_COMPANION_LIVE_AI=1`, and deploy those changes. [GPT-5.6 Luna model](https://developers.openai.com/api/docs/models/gpt-5.6-luna)
-
-Live mode can return provider, quota or validation errors. The 20-case archive includes the original attempts and any retries.
-
-OpenRouter and Gemini can also be configured through their compatible endpoints. No automatic provider fallback is used. A local compatible server can be used with an HTTP localhost base, model name, and `LAWYER_LOCAL_MODEL=1`.
-
-Guest mode defaults to local extraction and reference search. Select **Use live AI** before organising the story to opt in for that case. Live calls can send the story, pasted evidence, relevant selected PDF passages, and statute excerpts to the provider. OpenRouter requests require Zero Data Retention routing and deny provider data collection. OpenRouter account-level prompt logging and broadcast settings are managed separately. [OpenRouter data retention controls](https://openrouter.ai/blog/insights/zero-data-retention/) · [OpenRouter logging information](https://openrouter.ai/support)
-
-### Use the private ChatGPT plugin
-
-The plugin uses an active ChatGPT web conversation to organise the full **What happened** story and return a draft to the same Case Companion tab. This workflow uses no OpenAI API key or API credits. OpenAI lists the full custom MCP support needed by this Railway connection for Business and Enterprise/Edu workspaces on ChatGPT web. You need permission to create custom MCP plugins in that workspace. [OpenAI availability and permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
-
-1. Generate a private linking key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Add it to the hosted service as `CASE_COMPANION_PLUGIN_KEY` and deploy the variable. Keep the key out of GitHub. The plugin stays off by default. It requires the same HTTPS host as Case Companion and one replica.
-2. In ChatGPT on the web, open **Plugins → + → Add custom MCP server**. Name it `Case Companion`, use the public Case Companion URL with `/mcp` appended, and select **OAuth** with **CIMD**. Leave static client credentials blank. Create and install the plugin privately. Complete the sign-in when prompted and enter the linking key on the Case Companion sign-in page. Use the same browser profile for that sign-in and the Case Companion tab. [OpenAI plugin authentication](https://developers.openai.com/plugins/build/auth)
-3. In Case Companion, open **Send to your private ChatGPT plugin** and select **Share story with ChatGPT**. In ChatGPT, select **@Case Companion** and ask “Organise my shared case.” Approve returning the draft if ChatGPT asks. Keep the original website tab open. It loads the returned draft automatically for you to review and confirm.
-
-Sharing sends the story and any evidence included in the share to your selected ChatGPT conversation. The pending case expires after 10 minutes. A browser link lasts up to seven days and clears on a server restart or redeploy. Reconnect from ChatGPT when the link expires. To revoke links immediately, rotate the linking key and redeploy.
-
-In Codex desktop, add the same `/mcp` URL as a Streamable HTTP server and leave bearer-token and header fields blank. Select **Authenticate** and enter the existing linking key on the Case Companion approval page. Open Case Companion in the same browser profile that received the approval page. [Codex MCP authentication](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
-
-## Host the reviewer demo
-
-The hosted build runs the case workflow in one Waitress process behind managed HTTPS and accepts guest sessions. The offline workflow and private ChatGPT plugin require no model API key. Direct Live AI is available after the service variables are configured and the user opts in. Active cases expire after 30 minutes of inactivity and clear when the process restarts. Reviewers can use the sample or enter fictional facts, and can save the generated Word draft or encrypted chat file on their device.
-
-The Railway `Dockerfile` includes the Q4_K_M build of Qwen2.5-0.5B-Instruct and runs it with llama.cpp on the container's loopback interface. In this build **Organise my story** automatically uses the model for English timelines when it can serve the request. The model returns event IDs in order and the app retains the original event wording, validates the complete list, and sorts explicit dates and times. Long stories, unavailable model slots and invalid responses use built-in timeline extraction. The result's label identifies which path ran. Legal review and documents use the existing local sources and templates. [Model files](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/main) · [Railway Dockerfiles](https://docs.railway.com/builds/dockerfiles)
-
-1. In Render, create a **Blueprint** from this repository. [Blueprint setup](https://render.com/docs/infrastructure-as-code)
-2. Review the compute plan before activating it. The supplied `render.yaml` selects Starter for a review link that stays awake between visits. Select Free if a cold start is acceptable. [Render service behavior](https://render.com/docs/faq)
-3. Render installs `requirements-hosted.txt`, starts `hosted.py`, and checks `/healthz`. The public origin defaults to Render’s assigned HTTPS host. For a custom domain, set `CASE_COMPANION_ORIGIN` to its exact HTTPS origin without a trailing slash. Keep the service at one instance while sessions live in process memory. [Render web services](https://render.com/docs/web-services)
-4. Open the actual HTTPS URL in an incognito window. Follow **Continue as guest → Try a sample → Organise my story**, confirm the account, open a legal citation, and check that the exported Word document opens. Repeat with a different fictional input and submit the tested HTTPS URL.
-
-To test the guest build locally, install the hosting dependencies with `python -m pip install --target .deps -r requirements-hosted.txt`, put `.deps` on `PYTHONPATH`, and run `python hosted.py`. It binds to loopback when no public origin is configured. Stop the local server first or choose another `PORT`.
-
-For Railway, use Railpack with `requirements.txt` and set the start command to `python hosted.py` if the service has a dashboard override. Set `/healthz` as the deployment health check and use one replica. The app uses `RAILWAY_PUBLIC_DOMAIN` to select the HTTPS origin and listens on Railway's `PORT`. [Railway build and start commands](https://docs.railway.com/builds/build-and-start-commands)
+Choose **Continue as guest**, enter a fictional story or choose **Try a sample**, then select **Organise my story**. Review and confirm the draft timeline before exploring legal references. You can download a Word draft or an encrypted case file. Guest sessions expire after 30 minutes of inactivity.
 
 ## Workflow and limits
 
@@ -128,7 +95,6 @@ PDF preview uses a separate process with a timeout and limited concurrency. The 
 ```powershell
 python -m unittest discover -s tests -v
 python scripts/evaluate_research.py
-python scripts/evaluate_research.py --live
 ```
 
 The [submission outputs](submission/raw-outputs/) include original intake and legal reviews, provider errors, retries, and the original editable Word draft exports.
