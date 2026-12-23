@@ -8,7 +8,7 @@ import threading
 import time
 import urllib.request
 
-from core import NoProviderRedirects, validate_record
+from core import NoProviderRedirects, timeline_batches, validate_record
 
 
 MODEL = 'Qwen2.5-0.5B-Instruct'
@@ -116,6 +116,31 @@ class LocalTimeline:
 
     def organise(self, record, story):
         """Return an AI-assisted draft or None when the model cannot serve it."""
+        events = record['events']
+        if len(events) <= 24 and len(story) <= 4500:
+            return self._order_batch(record, story)
+        # Explicit dates and times are already sorted across the full account.
+        # Only ambiguous groups need inference. Bound shared CPU time per guest.
+        merged = events[:]
+        attempts = assisted = 0
+        for start, end in timeline_batches(events):
+            batch = events[start:end]
+            if len(batch) < 2 or all(event.get('time') for event in batch):
+                continue
+            if not self.ready or attempts >= 2:
+                break
+            attempts += 1
+            fragment = '\n'.join(event['description'] for event in batch)
+            result = self._order_batch({**record, 'events': batch}, fragment)
+            if result:
+                merged[start:end] = result['events']
+                assisted += 1
+        if not assisted:
+            return None
+        return validate_record({**record, 'events': merged,
+                                'summary': 'I grouped the timeline by date and used AI for some unclear sequences. Check events with missing dates or times.'})
+
+    def _order_batch(self, record, story):
         events = record['events']
         if not self.ready or not 2 <= len(events) <= 24 or len(story) > 4500:
             return None

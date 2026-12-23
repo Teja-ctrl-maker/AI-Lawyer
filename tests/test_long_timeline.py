@@ -1,0 +1,64 @@
+import unittest
+from unittest.mock import Mock
+from collections import Counter
+
+import core
+from local_timeline import LocalTimeline
+
+
+def long_story(count, days):
+    actions = ['paid the seller', 'received a warranty denial', 'sent a repair request',
+               'received a conflicting refund offer', 'disputed a delivery signature']
+    return '\n'.join(
+        f'On {1 + i % days} May 2025 at {8 + i // days // 60:02d}:{i // days % 60:02d}, '
+        f'I {actions[i % len(actions)]} and saved invoice reference R{i:04d}.'
+        for i in reversed(range(count)))
+
+
+class LongTimelineTests(unittest.TestCase):
+    def test_date_heading_across_batch_boundaries(self):
+        story = 'On 3 May 2025 I opened a support ticket.\n' + '\n'.join(
+            f'At 10:{minute:02d} I recorded a call.' for minute in reversed(range(55)))
+        story += '\nThe next day at 9:00 am the replacement arrived.'
+        events = core.intake(story, use_live=False)['events']
+        self.assertEqual(events[1]['time'], '10:00')
+        self.assertEqual(events[-2]['time'], '10:54')
+        self.assertEqual(events[-2]['date'], '2025-05-03')
+        self.assertIn('inferred', events[-2]['basis'])
+        self.assertEqual(events[-1]['date'], '2025-05-04')
+
+    def test_shuffled_and_single_day_timelines(self):
+        for count, days in [(81, 1), (144, 6), (300, 15)]:
+            story = long_story(count, days)
+            record = core.intake(story, use_live=False)
+            actual = [event['description'] for event in record['events']]
+            self.assertEqual(Counter(story.splitlines()), Counter(actual))
+            self.assertEqual(len(record['evidence']), count)
+            self.assertEqual(core.validate_record(record), record)
+            clocks = [(e['date'], e['time']) for e in record['events']]
+            self.assertEqual(clocks, sorted(clocks))
+            self.assertTrue(all(0 < end - start <= 24 for start, end in core.timeline_batches(record['events'])))
+
+    def test_ambiguous_batches_and_invalid_model_output(self):
+        story = '\n'.join(f'I received response number {i}.' for i in range(103))
+        record = core.intake(story, use_live=False)
+        model = LocalTimeline()
+        model.process = Mock()
+        model.process.poll.return_value = None
+        model._structured_reply = Mock(side_effect=[
+            {'order': list(range(24, 0, -1))}, {'order': [1, 1]}])
+        result = model.organise(record, story)
+        self.assertEqual(model._structured_reply.call_count, 2)
+        self.assertEqual(result['events'][:24], record['events'][:24][::-1])
+        self.assertEqual(result['events'][24:], record['events'][24:])
+
+    def test_duplicate_statements_keep_their_evidence(self):
+        story = long_story(100, 5)
+        repeated = story.splitlines()[0]
+        record = core.intake(story + '\n' + repeated, use_live=False)
+        self.assertEqual(len(record['events']), 101)
+        self.assertEqual(len(record['evidence']), 100)
+        updated = core.intake('On 1 June 2025 the seller sent another reply.',
+                              previous_record=record, use_live=False)
+        self.assertEqual(len(updated['events']), 102)
+        self.assertEqual(updated['events'][-1]['date'], '2025-06-01')

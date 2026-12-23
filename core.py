@@ -292,6 +292,22 @@ def preserve_approximate_times(story, events):
             event['time'] = f'{qualifiers[0].capitalize()} {time}'
 
 
+def timeline_batches(events):
+    """Keep adjacent events from a single day together within local model limits."""
+    start = size = 0
+    day = None
+    for index, event in enumerate(events):
+        key = event['date'] or event.get('day', '')
+        length = len(event['description']) + 6
+        if index > start and (key != day or index - start >= 24 or size + length > 4500):
+            yield start, index
+            start, size = index, 0
+        day = key
+        size += length
+    if start < len(events):
+        yield start, len(events)
+
+
 def sort_timeline(events):
     # Sort only comparable slots. Relative and untimed events keep their
     # position in the reconstructed sequence.
@@ -306,6 +322,10 @@ def sort_timeline(events):
         if day and window is not None:
             groups.setdefault(day, []).append((i, window, event))
     for rows in groups.values():
+        if all(window[0] == window[1] for _, window, _ in rows):
+            for (index, _, _), (_, _, event) in zip(rows, sorted(rows, key=lambda row: row[1])):
+                events[index] = event
+            continue
         ordered = rows[:]
         for i in range(1, len(ordered)):
             j = i
@@ -320,11 +340,17 @@ def validate_record(record):
     if not isinstance(record, dict):
         raise ValueError('Expected a structured case object.')
     out = {key: textfield(record.get(key), key) for key in ('summary', 'goal', 'location')}
-    for key in ('questions', 'contradictions', 'evidence'):
+    for key in ('questions', 'contradictions'):
         out[key] = strings(record.get(key), key)
+    evidence = record.get('evidence')
+    if not isinstance(evidence, list) or any(not isinstance(note, str) for note in evidence):
+        raise ValueError('Expected a list of evidence notes.')
+    if sum(len(note) + 1 for note in evidence) > 500_000:
+        raise ValueError('The combined evidence notes are too large. Shorten the notes before continuing.')
+    out['evidence'] = evidence[:]
     events = record.get('events')
-    if not isinstance(events, list) or not events or len(events) > 80:
-        raise ValueError('The case needs between 1 and 80 events.')
+    if not isinstance(events, list) or not events:
+        raise ValueError('Describe at least one event to create a timeline.')
     out['events'] = []
     for event in events:
         entered_date = textfield(event.get('date') or '', 'date', 120).strip()
@@ -333,7 +359,7 @@ def validate_record(record):
             raise ValueError('One event has an invalid calendar date. Check the date or leave it blank if unsure.')
         day = textfield(event.get('day') or '', 'day', 120).strip() or (entered_date if not date else '')
         time = textfield(event.get('time') or '', 'time', 120).strip()
-        out['events'].append({'date': date, 'description': textfield(event.get('description'), 'description'),
+        out['events'].append({'date': date, 'description': textfield(event.get('description'), 'description', 30000),
                               'basis': textfield(event.get('basis'), 'basis')})
         if day:
             out['events'][-1]['day'] = day
@@ -406,6 +432,13 @@ def offline_intake(story, evidence):
             if not date and not day:
                 day = 'Same day'
         times = list(TIME_PATTERN.finditer(sentence))
+        if (active_date and not date and times and
+                re.match(r'^\s*(?:at|around|about|approximately)\s+', sentence, re.I)
+                and not re.search(r'\b(?:days?|weeks?|months?|yesterday|tomorrow|later|before|after)\b', sentence, re.I)):
+            date = active_date
+            inferred_day = True
+        else:
+            inferred_day = False
         time_label = next((m.group() for m in times if clock_minutes(m.group()) is not None),
                           times[0].group() if times else '')
         if time_label and re.search(r'\b(?:around|about|approximately)\s+' + re.escape(time_label), sentence, re.I):
@@ -413,6 +446,8 @@ def offline_intake(story, evidence):
         event_day = '' if multiple_dates else day or ('Same day' if single_day else '')
         basis = ('Multiple dates in this statement. Check which date belongs to each event.' if multiple_dates else
                  'User account; not independently verified')
+        if inferred_day:
+            basis = 'Date inferred from the preceding day in your account. Please check it.'
         event = {'date': date, 'day': event_day,
                  'time': time_label, 'description': sentence.strip(),
                  'basis': basis}
@@ -437,9 +472,13 @@ def offline_intake(story, evidence):
                  'Offline extraction does not detect contradictions reliably. Please identify any conflicting details.']
     if ambiguous_dates:
         questions.insert(0, 'Some statements contain several dates. Which date belongs to each event?')
-    return validate_record({'summary': 'I’ve arranged the events using the dates and time clues I could read. Check the order and add any missing details in your own words.',
+    summary = 'I’ve arranged the events using the dates and time clues I could read. Check the order and add any missing details in your own words.'
+    if len(events) > 24 or len(story) > 4500:
+        summary = (f'I found {len(events)} statements across {len(known_dates)} explicit calendar dates. '
+                   'Check the placement of statements with missing dates or times.')
+    return validate_record({'summary': summary,
         'goal': 'Please confirm the outcome you want.', 'location': 'Please confirm city and state.',
-        'events': events, 'evidence': reported_evidence, 'contradictions': [],
+        'events': events, 'evidence': list(dict.fromkeys(reported_evidence)), 'contradictions': [],
         'questions': questions})
 
 

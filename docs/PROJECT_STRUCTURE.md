@@ -21,6 +21,8 @@ Run `python server.py` for local development. The website turns an account into 
 
 The timeline builder checks stated dates and times before presenting a draft. The documents in `submission/` record the assignment evaluation using fictional cases.
 
+Long timelines use `core.timeline_batches` to group adjacent statements by day and model capacity. Explicit dates and clock times are sorted across the account. `LocalTimeline.organise` tries at most two ambiguous batches per intake and preserves the extracted order in any unprocessed or invalid batch. The browser groups the timeline into expandable sets of up to 24 statements, keeping the full case record for confirmation, updates and import. Run `python -m unittest discover -s tests -p test_long_timeline.py` for regression checks.
+
 Run `python scripts/index_consumer_act.py` with PyMuPDF installed to rebuild the Consumer Protection Act index. The script checks the Gazette PDF hash. The index contains the Act as published on 9 August 2019 and links back to its source pages. The browser searches the index for exact section numbers and keywords. The reviewed source catalogue supplies case-specific recommendations.
 
 Run `python scripts/index_food_safety_act.py` with PyMuPDF installed to rebuild the Food Safety and Standards Act index. The script checks the official FSSAI PDF hash and applies the verified Jan Vishwas amendments in sections 59, 61 and 63. These entries link to both the amending Act and its commencement notification. The Legal library opens either index and searches its sections and schedules.

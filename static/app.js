@@ -162,12 +162,40 @@ const calendarLabel = new Intl.DateTimeFormat('en-IN', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
 });
 function renderTimeline(events) {
+    if (events.length <= 24) return renderEventRows(events, 0);
+    const groups = [];
+    for (const [index, event] of events.entries()) {
+        const day = event.date || event.day || '';
+        let group = groups.at(-1);
+        if (!group || group.day !== day || group.events.length >= 24) {
+            group = {day, start: index, events: []};
+            groups.push(group);
+        }
+        group.events.push(event);
+    }
+    return groups.map((group, index) => {
+        const first = group.events[0];
+        const label = first.date ? calendarLabel.format(new Date(first.date + 'T00:00:00Z')) : first.day || 'Date not specified';
+        const numbers = group.events.length === 1 ? `Event ${group.start + 1}` :
+            `Events ${group.start + 1}–${group.start + group.events.length}`;
+        return `<details class="scope" ${index === 0 ? 'open' : ''}><summary>${esc(label)} · ${numbers}</summary>
+            ${renderEventRows(group.events, group.start, group.day)}</details>`;
+    }).join('');
+}
+
+function renderEventRows(events, offset, groupedDay) {
     let previousDay = null;
     return events.map((event, index) => {
         const day = event.date ? calendarLabel.format(new Date(event.date + 'T00:00:00Z')) : event.day || 'Date not specified';
-        const heading = day !== previousDay ? '<h4 class="timeline-day">' + esc(day) + '</h4>' : '';
+        const heading = groupedDay === undefined && day !== previousDay ? '<h4 class="timeline-day">' + esc(day) + '</h4>' : '';
         previousDay = day;
-        const timing = esc(event.time || ('Event ' + (index + 1)));
+        const timing = esc(event.time || ('Event ' + (offset + index + 1)));
+        const previous = events[index - 1];
+        if (groupedDay !== undefined && previous && event.description === previous.description &&
+                event.time === previous.time && event.basis === previous.basis) {
+            return `<details><summary>Event ${offset + index + 1} repeats the preceding statement</summary>
+                <p>${esc(event.description)}</p><small>${passageLinks(event.basis)}</small></details>`;
+        }
         return heading + '<div class="event"><time>' + timing + '</time><div><p>' +
             esc(event.description) + '</p><small>' + passageLinks(event.basis) + '</small></div></div>';
     }).join('');

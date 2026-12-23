@@ -453,10 +453,13 @@ class Handler(BaseHTTPRequestHandler):
                 story=payload.get('story','')
                 record=core.intake(story,payload.get('evidence',''),language,demo,documents,use_live=live)
                 mode = 'Scripted sample' if demo else 'Live AI' if live else 'Offline extraction'
+                if not demo and not live and (len(record['events']) > 24 or len(story) > 4500):
+                    mode = 'Grouped timeline'
                 if self.local_timeline and not demo:
                     assisted = self.local_timeline.organise(record, story)
                     if assisted is not None:
-                        record, mode = assisted, 'Self-hosted AI timeline'
+                        record = assisted
+                        mode = 'Grouped timeline · AI assisted' if mode == 'Grouped timeline' else 'Self-hosted AI timeline'
                 with LOCK:
                     if not session_active(guest):
                         return self.respond({'error':'Your guest session ended.'}, 401)

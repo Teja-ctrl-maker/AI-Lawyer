@@ -69,10 +69,14 @@ def fact_map(record, documents):
             conflict for conflict in record['contradictions']
             if len(fact_words & words(conflict)) >= 3
         ][:2]
-        related_notes = [note for note, note_words in notes
-                         if len(fact_words & note_words) >= 3 or
-                         (re.search(r'\b(?:bought|purchased|paid|ordered)\b', fact, re.I)
-                          and re.search(r'\b(?:receipt|invoice|order confirmation)\b', note, re.I))][:2]
+        related_notes = []
+        purchase = re.search(r'\b(?:bought|purchased|paid|ordered)\b', fact, re.I)
+        for note, note_words in notes:
+            if len(fact_words & note_words) >= 3 or (
+                    purchase and re.search(r'\b(?:receipt|invoice|order confirmation)\b', note, re.I)):
+                related_notes.append(note)
+                if len(related_notes) == 2:
+                    break
         rows.append({
             'event': index, 'fact': fact, 'basis': event['basis'],
             'materials': [row[2] for row in links[:2]], 'conflicts': conflicts,
