@@ -23,6 +23,7 @@ from research import extract_pdf
 from legal_retrieval import legal_answer
 from consumer_graph import review_links
 from consumer_case import consumer_plan
+from hypotheses import hypotheses
 
 SESSIONS = {}
 @dataclass
@@ -567,6 +568,7 @@ class Handler(BaseHTTPRequestHandler):
                     result['consumer_case'] = consumer_plan(case['record'], case['documents'], procedure)
                     result['court_guidance'] = build_court_guidance(case['record'], candidates, procedure)
                     attach_scope_checks(result, candidates, case['record'], procedure)
+                    result['hypotheses'] = hypotheses(case['record'], result, candidates)
                     current_review = review_snapshot(result)
                     previous_review = review_snapshot(case.get('analysis')) or case.pop('previous_review', None)
                     case.pop('previous_review', None)

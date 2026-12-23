@@ -483,3 +483,13 @@ body:has(#guestGate[open]) { overflow: hidden; }
   .welcome-hero { padding-block: 28px; }
   .welcome-bar { padding-block: 20px; }
 }
+
+/* Compare alternative explanations without changing the confirmed account. */
+.argument { border-top: 1px solid var(--line); padding: 16px 0 0; overflow-wrap: anywhere; }
+.argument > summary { font-size: 18px; }
+.argument-pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; margin: 15px 0; }
+.argument-pair > div { padding: 16px; background: #ebf3ef; border-radius: 12px; }
+.argument-pair > div + div { background: #fcf0de; }
+.argument-pair h4 { font-size: 16px; }
+.argument-sources { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; }
+@media(max-width: 800px) { .argument-pair { grid-template-columns: minmax(0,1fr); } }

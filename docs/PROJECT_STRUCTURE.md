@@ -37,3 +37,8 @@ After confirmation, POST /api/analyse calls consumer_case.consumer_plan from ser
 English phrase matching proposes checks, not legal findings. Evidence notes are self-reported. Page matches and conflict cues require human review. Missing years, older transactions, disputes about use for resale and completed refunds need individual assessment. This component does not file a complaint or compute an authoritative deadline.
 
 Run python -m unittest discover -s tests -p test_consumer_case.py for assignment routing, additional fictional disputes, evidence associations, statutory links and procedure stages. Run python -m unittest discover -s tests for the complete suite.
+## Arguments to test
+
+After confirmation, server.py calls hypotheses.hypotheses during legal review. It uses the case graph and procedure stage to test consumer eligibility, timing, remedies, cause, service, representation and harm. It also pairs existing catalogue conditions with objections and offers limited factual alternatives when no provision is established. Priority indicates review order only. The generated hypotheses remain outside the confirmed facts and never establish guilt, liability or a probability of success.
+
+Open Legal review → Compare both sides, or What-if practice. static/app.js renders the competing explanations, event numbers and source links, and includes the checks in the downloaded chat. Refresh the review after changing the account. Run python -m unittest discover -s tests -p test_hypotheses.py to check the rules, including the 20 assignment descriptions. Coverage depends on English wording and available sources. Unknown dates and changes to legislation need independent review.

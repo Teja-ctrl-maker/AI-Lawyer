@@ -410,9 +410,39 @@ function consumerCaseCard(plan) {
     </article>`;
 }
 
+function hypothesisPanel(report) {
+    if (!report?.items?.length) return '';
+    const rows = report.items.map((item, index) => {
+        const facts = item.events.map(n => record.events[n - 1]).filter(Boolean);
+        const sources = item.sources.map((s, i) =>
+            `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">(${i+1}) ${esc(s.title)} · ${esc(s.section)}</a>`);
+        return `<details class="argument" ${index === 0 ? 'open' : ''}>
+            <summary>${esc(item.title)}</summary>
+            ${item.key === 'conflict' ? list(report.conflicts) : ''}
+            <div class="argument-pair">
+              <div><h4>Possible argument</h4><p>${esc(item.argument)}</p></div>
+              <div><h4>What could weaken it</h4><p>${esc(item.objection)}</p></div>
+            </div>
+            <p><strong>What to check</strong> · ${esc(item.check)}</p>
+            ${facts.length ? '<details><summary>Related events (' + facts.length + ')</summary>' +
+                list(facts.map(eventLine)) + '</details>' : ''}
+            ${sources.length ? '<div class="argument-sources">' + sources.join(' ') + '</div>' : '<p class="fine">Factual check only. No legal provision is asserted.</p>'}
+        </details>`;
+    }).join('');
+    return `<article class="card arguments"><h2>Arguments to test</h2>
+        <p>These are possibilities to investigate. Check both sides against the original records before relying on a point.</p>
+        ${report.historical ? '<p class="scope">An earlier event requires a check of which consumer law applied at the time.</p>' : ''}
+        ${report.unknown_dates ? '<p class="scope">Some dates are missing. Confirm them before relying on a provision or deadline.</p>' : ''}
+        ${rows}</article>`;
+}
+
 function renderAnalysis() {
     const cards = [`<article class="card"><h2>Case overview</h2><p>${passageLinks(analysis.overview)}</p></article>`];
     if (analysis.consumer_case) cards.unshift(consumerCaseCard(analysis.consumer_case));
+    if (analysis.hypotheses?.items?.length) {
+        cards.splice(analysis.consumer_case ? 1 : 0, 0, '<article class="card"><h2>Arguments to test</h2><p>' +
+            esc(analysis.hypotheses.items[0].title) + '</p><button type="button" class="secondary" id="testArguments">Compare both sides →</button></article>');
+    }
     const indexedLaws = analysis.laws.map((law, index) => ({law, number: index + 1}));
     const groups = [
         ['supported', 'Possible starting points'],
@@ -454,6 +484,7 @@ function renderAnalysis() {
         <details><summary>Limits of this review</summary>${list(analysis.limits)}</details>
     </article>`);
     $('legalContent').innerHTML = cards.join('');
+    if ($('testArguments')) $('testArguments').onclick = () => show(2);
     const changes = reviewChangeLines(analysis.changes);
     $('reviewChanges').innerHTML = analysis.changes ? `
         <details class="scope" open>
@@ -465,12 +496,13 @@ function renderAnalysis() {
         </details>` : '';
     if (analysis.evidence_plan) renderEvidencePlan(analysis.evidence_plan);
     renderCourtGuidance(analysis.court_guidance);
-    $('scenarioContent').innerHTML = analysis.scenarios.length ? analysis.scenarios.map(scenario => `
+    const practice = analysis.scenarios.length ? analysis.scenarios.map(scenario => `
         <article class="card">
             <h2>${esc(scenario.question)}</h2>
             <p>${esc(scenario.effect)}</p>
             <p><strong>How to prepare</strong><br>${esc(scenario.preparation)}</p>
         </article>`).join('') : '<div class="card"><p>No case-specific practice questions are available for this review.</p></div>';
+    $('scenarioContent').innerHTML = hypothesisPanel(analysis.hypotheses) + practice;
     $('demand').value = record.goal;
 }
 function citation(id, number) {
@@ -1153,7 +1185,11 @@ function analysisText({analysis: answer, sources}) {
         [i.title, i.status, i.question, i.action, ...i.events.map(n => 'E' + n), ...i.notes.map(n => 'N' + n),
             ...i.pages.map(p => p.ref), ...i.sections.map(s => plan.sections[s].section)].join(' · ')),
         ...Object.values(plan.sections).map(s => s.section + ' ' + s.url)].join('\n');
-    return [strategy, answer.overview, answer.procedure?.guidance, answer.court_guidance && courtGuidanceText(answer.court_guidance),
+    const argumentsToTest = answer.hypotheses?.items.map(item => [
+        'Hypothesis · ' + item.title, item.argument, 'Possible objection · ' + item.objection,
+        'Check · ' + item.check, ...item.sources.map(s => s.title + ' ' + s.section + ' ' + s.url)
+    ].join('\n')).join('\n\n');
+    return [strategy, argumentsToTest, answer.overview, answer.procedure?.guidance, answer.court_guidance && courtGuidanceText(answer.court_guidance),
         answer.evidence_plan && evidencePlanText(answer.evidence_plan),
         ...laws, ...answer.next_steps, ...answer.limits, ...reviewChangeLines(answer.changes),
         ...answer.scenarios.map(item => [item.question, item.effect, item.preparation].join('\n'))]
