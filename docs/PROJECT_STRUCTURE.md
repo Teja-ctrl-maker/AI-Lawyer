@@ -5,6 +5,7 @@
 | `server.py` | Local server entry point, guest sessions, routes and case review state. |
 | `hosted.py`, `Procfile`, `requirements.txt` | Hosted website entry point and runtime dependencies. |
 | `core.py` | Intake, timeline validation, legal retrieval, optional model requests and DOCX export. |
+| `legal_retrieval.py` | Guest legal question answering. Searches the two complete Acts and reviewed excerpts, applies source-version checks, and produces cited answers or a coverage message. |
 | `chat_handoff.py` | Temporary case sharing and draft validation for the private ChatGPT plugin. |
 | `local_timeline.py`, `Dockerfile` | Timeline assistance and its runtime image. |
 | `private_chat_plugin.py` | Private integration for sending and receiving draft timelines. |
@@ -22,3 +23,5 @@ The timeline builder checks stated dates and times before presenting a draft. Th
 Run `python scripts/index_consumer_act.py` with PyMuPDF installed to rebuild the Consumer Protection Act index. The script checks the Gazette PDF hash. The index contains the Act as published on 9 August 2019 and links back to its source pages. The browser searches the index for exact section numbers and keywords. The reviewed source catalogue supplies case-specific recommendations.
 
 Run `python scripts/index_food_safety_act.py` with PyMuPDF installed to rebuild the Food Safety and Standards Act index. The script checks the official FSSAI PDF hash and applies the verified Jan Vishwas amendments in sections 59, 61 and 63. These entries link to both the amending Act and its commencement notification. The Legal library opens either index and searches its sections and schedules.
+
+After confirming a timeline, guests can send a question to `POST /api/legal-question`. `legal_answer` looks up explicit references, checks reviewed answer patterns, or retrieves a short ranked list. `LocalTimeline.choose_legal_passage` can select one passage using the existing loopback model. The backend renders approved wording or a source excerpt. Queries fall back to local retrieval when the model is unavailable, and ambiguous or unsupported questions can return a coverage message.

@@ -20,6 +20,7 @@ from court_guidance import build_court_guidance
 from legal_documents import FORMATS
 from private_chat_plugin import VERSIONS, mcp_reply
 from research import extract_pdf
+from legal_retrieval import legal_answer
 
 SESSIONS = {}
 @dataclass
@@ -534,6 +535,13 @@ class Handler(BaseHTTPRequestHandler):
                                          'court_guidance':build_court_guidance(record, candidates)})
                 if not case['confirmed']:
                     raise ValueError('Confirm the case before continuing.')
+                if self.path == '/api/legal-question':
+                    chooser = self.local_timeline.choose_legal_passage if self.local_timeline else None
+                    answer = legal_answer(payload.get('question'), case['record'], chooser)
+                    with LOCK:
+                        if SESSIONS.get(sid) is not case or not session_active(guest):
+                            return self.respond({'error':'Case expired or missing.'}, 404)
+                    return self.respond(answer)
                 live = case['live'] and payload.get('live_consent') is True and self.live_enabled()
                 if self.path=='/api/analyse':
                     procedure = core.procedure_context(payload)

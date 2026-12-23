@@ -290,7 +290,11 @@ class HostedDemoTests(unittest.TestCase):
                                                     'live_consent': True}))
                 self.assertEqual(intake['mode'], 'Offline extraction')
                 payload['id'] = intake['id']
+                question = {**payload, 'question': 'Can I get a refund or replacement?'}
+                self.assertEqual(self.call(app, '/api/legal-question', question, origin=self.origin)[0], 400)
                 post('confirm', {**payload, 'record': intake['record']})
+                grounded = json.loads(post('legal-question', question))
+                self.assertEqual([source['id'] for source in grounded['sources']], ['cpa-39'])
                 post('analyse', {**payload, 'live_consent': True})
                 post('draft', {**payload, 'options': {'kind': 'Consumer commission complaint'}})
                 with ZipFile(io.BytesIO(post('export', payload))) as docx:

@@ -11,6 +11,7 @@ let pluginRun = null;
 let pluginTimer;
 const legalActs = new Map();
 let legalLibraryEntries = [];
+let questionSources = [];
 
 function showLegalEntry() {
     const entry = legalLibraryEntries.find(item => item.id === $('legalEntries').value);
@@ -574,16 +575,18 @@ updateProcedureQuestion();
 function resetAnalysis() {
     analysis = null;
     sourceList = [];
+    questionSources = [];
     $('runLegalReview').textContent = 'Explore relevant laws →';
     renderEvidencePlan(null);
     renderCourtGuidance(null);
-    for (const id of ['legalContent', 'scenarioContent', 'practiceFeedback', 'reviewChanges']) {
+    for (const id of ['legalContent', 'scenarioContent', 'practiceFeedback', 'reviewChanges', 'legalQuestionAnswer']) {
         $(id).replaceChildren();
     }
     for (const id of ['toScenarios', 'practiceForm', 'documentOutput']) {
         $(id).hidden = true;
     }
     $('practiceAnswer').value = '';
+    $('legalQuestion').value = '';
     $('draftText').value = '';
 }
 
@@ -654,6 +657,42 @@ async function runLegalReview(scrollToResults = true) {
 $('legalForm').onsubmit = event => {
     event.preventDefault();
     task(() => runLegalReview());
+};
+
+$('legalQuestionForm').onsubmit = event => {
+    event.preventDefault();
+    task(async () => {
+        const question = $('legalQuestion').value.trim();
+        $('legalQuestionAnswer').replaceChildren();
+        questionSources = [];
+        const answer = await request('legal-question', {question});
+        remember('You', 'Legal question', question);
+        remember('Case Companion', 'Answer from the legal library', [answer.answer, ...answer.sources.map((source, index) =>
+            `(${index + 1}) ${source.title}, ${source.section}. ${source.url}`)].join('\n\n'));
+        if ($('legalQuestion').value.trim() !== question) return;
+        questionSources = answer.sources;
+        $('legalQuestionAnswer').innerHTML = `<p>${esc(answer.answer)}</p>
+            ${questionSources.map((source, index) => `<p><button type="button" class="citation" data-question-source="${index}"
+            aria-label="Open citation ${index + 1}">(${index + 1})</button> ${esc(source.title)} · ${esc(source.section)}</p>`).join('')}`;
+    });
+};
+$('legalQuestionAnswer').onclick = event => {
+    const button = event.target.closest('[data-question-source]');
+    if (!button) return;
+    const index = Number(button.dataset.questionSource);
+    const source = questionSources[index];
+    if (!source) return;
+    const amendment = source.amendment;
+    $('citationContent').innerHTML = `
+        <div class="eyebrow">Source (${index + 1})</div>
+        <h2>${esc(source.title)} · ${esc(source.section)}</h2>
+        <h3>${esc(source.heading)}</h3>
+        <p class="fine">${esc(source.edition)}</p>
+        ${amendment ? `<p>Text as amended from ${esc(amendment.effective_from)}.
+          ${officialLink(amendment.source, 'Amendment ↗')} · ${officialLink(amendment.commencement, 'Commencement ↗')}</p>` : ''}
+        <pre class="source-text">${esc(source.quote)}</pre>
+        ${officialLink(source.url, 'Open official source ↗')}`;
+    $('citationDialog').showModal();
 };
 
 $('practiceScenario').onchange = () => {
