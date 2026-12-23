@@ -9,6 +9,7 @@ import threading
 from urllib.parse import urlsplit
 
 import core
+from private_chat_plugin import PrivateChatPlugin
 from server import Handler, MAX_REQUEST_BYTES, sweep_guests
 
 
@@ -30,9 +31,11 @@ class HostedRequest(Handler):
     accounts_enabled = False
     guest_limit = 32
 
-    def __init__(self, environ, origin):
+    def __init__(self, environ, origin, plugin=None):
         self.origin = origin
         self.path = environ.get('PATH_INFO', '/')
+        self.query_string = environ.get('QUERY_STRING', '')
+        self.chat_plugin = plugin
         self.rfile = environ['wsgi.input']
         self.wfile = BytesIO()
         self.headers = Message()
@@ -74,8 +77,10 @@ class HostedRequest(Handler):
 
 
 def create_app(origin):
+    plugin = PrivateChatPlugin.configured(origin)
+
     def app(environ, start_response):
-        request = HostedRequest(environ, origin)
+        request = HostedRequest(environ, origin, plugin)
         method = environ['REQUEST_METHOD']
         if request.path == '/healthz' and method == 'GET':
             request.respond({'status': 'ok'})

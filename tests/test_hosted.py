@@ -1,12 +1,17 @@
+from base64 import urlsafe_b64encode
+from hashlib import sha256
 import io
 import json
+import re
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlencode, urlsplit
 from wsgiref.util import setup_testing_defaults
 from zipfile import ZipFile
 
 import core
 import hosted
+from private_chat_plugin import CLIENT_ID, REDIRECT_URI, SCOPE
 
 
 class HostedDemoTests(unittest.TestCase):
@@ -31,20 +36,113 @@ class HostedDemoTests(unittest.TestCase):
         request = object.__new__(hosted.HostedRequest)
         self.assertIsNone(request.reserve_live_calls('expired-or-new-guest', 10_000))
 
-    def call(self, app, path, payload=None, *, host='case-companion.onrender.com', origin=None):
+    def call(self, app, path, payload=None, *, host='case-companion.onrender.com', origin=None,
+             headers=None, form=False):
         environ = {}
         setup_testing_defaults(environ)
-        environ.update(PATH_INFO=path, HTTP_HOST=host)
+        url = urlsplit(path)
+        environ.update(PATH_INFO=url.path, QUERY_STRING=url.query, HTTP_HOST=host)
+        for key, value in (headers or {}).items():
+            environ['HTTP_' + key.upper().replace('-', '_')] = value
         if origin:
             environ['HTTP_ORIGIN'] = origin
         if payload is not None:
-            body = json.dumps(payload).encode()
+            body = (urlencode(payload) if form else json.dumps(payload)).encode()
             environ.update(REQUEST_METHOD='POST', CONTENT_LENGTH=str(len(body)),
-                           CONTENT_TYPE='application/json')
+                           CONTENT_TYPE='application/x-www-form-urlencoded' if form else 'application/json')
             environ['wsgi.input'] = io.BytesIO(body)
         response = []
         body = b''.join(app(environ, lambda status, headers: response.extend((status, dict(headers)))))
         return int(response[0].split()[0]), response[1], body
+
+    def test_private_plugin_round_trip_without_manual_code_or_model_api(self):
+        key = 'test-only-' + 'x' * 40
+        resource = self.origin + '/mcp'
+        with patch.dict('os.environ', {'CASE_COMPANION_PLUGIN_KEY': key}, clear=True):
+            app = hosted.create_app(self.origin)
+        self.assertTrue(json.loads(self.call(app, '/api/config')[2])['chat_plugin'])
+        self.assertEqual(self.call(app, '/mcp')[0], 405)
+        self.assertEqual(json.loads(self.call(app, '/.well-known/oauth-protected-resource/mcp')[2])['resource'], resource)
+        verifier = 'v' * 43
+        challenge = urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip('=')
+        identity = {'client_id': CLIENT_ID, 'redirect_uri': REDIRECT_URI, 'resource': resource}
+        query = identity | {'response_type': 'code', 'scope': SCOPE, 'state': 'test-state',
+                            'code_challenge_method': 'S256', 'code_challenge': challenge}
+        status, headers, body = self.call(app, '/oauth/authorize?' + urlencode(query))
+        self.assertEqual(status, 200)
+        self.assertIn(REDIRECT_URI, headers['Content-Security-Policy'])
+        form = {'form': re.search(rb'name="form" value="([^"]+)"', body)[1].decode(), 'key': key}
+        self.assertEqual(self.call(app, '/oauth/authorize', form, form=True)[0], 403)
+        status, headers, _ = self.call(app, '/oauth/authorize', form, form=True, origin=self.origin)
+        self.assertEqual(status, 303)
+        location = urlsplit(headers['Location'])
+        self.assertEqual(location._replace(query='').geturl(), REDIRECT_URI)
+        callback = parse_qs(location.query)
+        self.assertEqual(callback['state'], ['test-state'])
+        self.assertEqual(callback['iss'], [self.origin])
+        self.assertIn('; Secure; HttpOnly; SameSite=Strict', headers['Set-Cookie'])
+        browser = {'Cookie': headers['Set-Cookie'].split(';')[0]}
+        exchange = identity | {'grant_type': 'authorization_code', 'code': callback['code'][0],
+                               'code_verifier': verifier}
+        self.assertEqual(self.call(app, '/oauth/token', exchange | {'code_verifier': 'a' * 43}, form=True)[0], 400)
+        status, _, token = self.call(app, '/oauth/token', exchange, form=True)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.call(app, '/oauth/token', exchange, form=True)[0], 400)
+        chat = {'Authorization': 'Bearer ' + json.loads(token)['access_token']}
+
+        def rpc(method, params, *, headers=chat, expected=200):
+            status, response_headers, response = self.call(app, '/mcp', {
+                'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params,
+            }, headers=headers)
+            self.assertEqual(status, expected, response)
+            if expected == 401:
+                self.assertIn('resource_metadata', response_headers['WWW-Authenticate'])
+                return None
+            return json.loads(response)['result']
+
+        def post(path, payload, *, headers=browser, expected=200):
+            status, response_headers, response = self.call(app, '/api/' + path, payload, origin=self.origin,
+                                                           headers=headers)
+            self.assertEqual(status, expected, response)
+            self.assertEqual(response_headers['Cache-Control'], 'no-store')
+            return json.loads(response)
+
+        rpc('initialize', {}, headers={}, expected=401)
+        tools = rpc('tools/list', {})['tools']
+        self.assertEqual([tool['name'] for tool in tools], ['read_shared_case', 'submit_timeline_draft'])
+        self.assertEqual(rpc('initialize', {'protocolVersion': '2025-11-25'})['protocolVersion'], '2025-11-25')
+        read = {'name': 'read_shared_case'}
+        rpc('tools/call', read, headers={}, expected=401)
+        self.assertTrue(rpc('tools/call', read)['isError'])
+        owner = {'guest': post('guest', {})['guest']}
+        other = {'guest': post('guest', {})['guest']}
+        self.addCleanup(post, 'guest-end', owner)
+        self.addCleanup(post, 'guest-end', other)
+        story = '  On 8 March 2026, the fictional kettle stopped working.\n' + ' ' * 8000 + '\nI bought it on 6 March 2026.  '
+        with patch('core.model_json') as model:
+            post('chat-handoff/plugin-share', owner | {'story': story}, headers={}, expected=403)
+            self.assertEqual(post('chat-handoff/plugin-share', owner | {'story': story}),
+                             {'status': 'pending', 'expires_in': 600})
+            post('chat-handoff/plugin-share', other | {'story': 'Different case.'}, expected=409)
+            case = json.loads(rpc('tools/call', read)['content'][0]['text'])
+            self.assertEqual(case['case_input']['story'], story)
+            post('chat-handoff/read', {'code': case['case_ref']}, headers={}, expected=404)
+            self.assertEqual(post('chat-handoff/plugin-status', owner)['status'], 'pending')
+            record = core.offline_intake(story, '')
+            submit = {'name': 'submit_timeline_draft', 'arguments': {'case_ref': case['case_ref'], 'record': record}}
+            record['events'][0]['basis'] = '[D9 p.1]'
+            self.assertTrue(rpc('tools/call', submit)['isError'])
+            record['events'][0]['basis'] = 'Reported account'
+            self.assertEqual(json.loads(rpc('tools/call', submit)['content'][0]['text'])['status'], 'ready')
+            self.assertTrue(rpc('tools/call', submit)['isError'])
+            self.assertEqual(post('chat-handoff/plugin-status', owner)['status'], 'ready')
+            post('chat-handoff/receive', other, expected=404)
+            post('chat-handoff/receive', owner, headers={}, expected=403)
+            draft = post('chat-handoff/receive', owner)
+            self.assertEqual([event['date'] for event in draft['record']['events']], ['2026-03-06', '2026-03-08'])
+            self.assertEqual(post('chat-handoff/plugin-status', owner)['status'], 'closed')
+            post('confirm', owner | {'id': draft['id'], 'record': draft['record']})
+            model.assert_not_called()
 
     def test_hosted_guest_workflow_without_account_or_model_service(self):
         app = hosted.create_app(self.origin)

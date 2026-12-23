@@ -37,10 +37,10 @@ class ChatHandoff:
 
     @classmethod
     def start(cls, payload):
-        story = core.textfield(payload.get('story', ''), 'story', 30000).strip()
+        story = core.textfield(payload.get('story', ''), 'story', 30000)
         evidence = core.textfield(payload.get('evidence', ''), 'evidence', 30000)
         language = payload.get('language', 'English')
-        if not story:
+        if not story.strip():
             raise ValueError('Tell me what happened first.')
         if language not in ('English', 'Hindi', 'Hinglish'):
             raise ValueError('Choose a supported language.')

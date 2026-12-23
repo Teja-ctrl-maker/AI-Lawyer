@@ -30,7 +30,17 @@ OpenRouter and Gemini can also be configured through their compatible endpoints.
 
 Guest mode defaults to local extraction and reference search. Select **Use live AI** before organising the story to opt in for that case. Live calls can send the story, pasted evidence, relevant selected PDF passages, and statute excerpts to the provider. OpenRouter requests require Zero Data Retention routing and deny provider data collection. OpenRouter account-level prompt logging and broadcast settings are managed separately. [OpenRouter data retention controls](https://openrouter.ai/blog/insights/zero-data-retention/) · [OpenRouter logging information](https://openrouter.ai/support)
 
-### Use an active ChatGPT conversation
+### Use the private ChatGPT plugin
+
+The plugin uses an active ChatGPT web conversation to organise the full **What happened** story and return a draft to the same Case Companion tab. This workflow uses no OpenAI API key or API credits. Your ChatGPT account or workspace must allow custom MCP plugins. [OpenAI custom MCP setup](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+
+1. Generate a private linking key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Add it to the hosted service as `CASE_COMPANION_PLUGIN_KEY` and deploy the variable. Keep the key out of GitHub. The plugin stays off by default. It requires the same HTTPS host as Case Companion and one replica.
+2. In ChatGPT on the web, open **Plugins → + → Add custom MCP server**. Name it `Case Companion`, use the public Case Companion URL with `/mcp` appended, and select **OAuth** with **CIMD**. Leave static client credentials blank. Create and install the plugin privately. Complete the sign-in when prompted and enter the linking key on the Case Companion sign-in page. Use the same browser profile for that sign-in and the Case Companion tab. [OpenAI plugin authentication](https://developers.openai.com/plugins/build/auth)
+3. In Case Companion, open **Send to your private ChatGPT plugin** and select **Share story with ChatGPT**. In ChatGPT, select **@Case Companion** and ask “Organise my shared case.” Approve returning the draft if ChatGPT asks. Keep the original website tab open. It loads the returned draft automatically for you to review and confirm.
+
+Sharing sends the story and any evidence included in the share to your selected ChatGPT conversation. The pending case expires after 10 minutes. A browser link lasts up to seven days and clears on a server restart or redeploy. Reconnect from ChatGPT when the link expires. To revoke links immediately, rotate the linking key and redeploy.
+
+### Use an active ChatGPT conversation with a handoff code
 
 1. On **Your account**, add the story and any evidence you choose to share. Open **Organise with ChatGPT → Create handoff code**.
 2. Paste the generated instruction into a ChatGPT or Codex conversation that can make HTTPS POST requests. It reads the case, prepares a timeline and submits it using the same temporary code. The deployment needs no model API key for this workflow.

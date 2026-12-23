@@ -18,6 +18,7 @@ from case_intelligence import catalogue_excerpts, compare_record, compare_review
 from evidence_plan import build_evidence_plan
 from court_guidance import build_court_guidance
 from legal_documents import FORMATS
+from private_chat_plugin import REDIRECT_URI, VERSIONS, mcp_reply
 from research import extract_pdf
 
 SESSIONS = {}
@@ -27,6 +28,7 @@ class Session:
     username: str | None
     live_calls: int = 0
     chat_handoff: ChatHandoff | None = None
+    plugin_owner: str | None = None
 
 
 GUESTS = {}
@@ -54,6 +56,7 @@ def expire_guests():
         for session in GUESTS.values():
             if session.chat_handoff and session.chat_handoff.deadline <= now:
                 session.chat_handoff = None
+                session.plugin_owner = None
 
 
 def session_active(token):
@@ -131,6 +134,7 @@ class Handler(BaseHTTPRequestHandler):
     timeout = 10
     accounts_enabled = True
     guest_limit = 200
+    chat_plugin = None
 
     def live_enabled(self):
         return core.configured()
@@ -144,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass  # Do not log user material or session IDs.
 
-    def respond(self, body, status=200, content_type='application/json; charset=utf-8', filename=None):
+    def respond(self, body, status=200, content_type='application/json; charset=utf-8', filename=None, headers=None):
         if not isinstance(body, bytes):
             body = json.dumps(body,ensure_ascii=False).encode()
         self.send_response(status)
@@ -152,13 +156,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'")
+        authorization_page = (self.chat_plugin and urllib.parse.urlsplit(self.path).path == '/oauth/authorize'
+                              and content_type.startswith('text/html'))
+        self.send_header('Referrer-Policy', 'same-origin' if authorization_page else 'no-referrer')
+        form_action = "'self'"
+        if authorization_page:
+            form_action += ' ' + REDIRECT_URI
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action " + form_action)
         self.send_header('X-Frame-Options','DENY')
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
         self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
         if filename:
             self.send_header('Content-Disposition',f'attachment; filename="{filename}"')
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -220,15 +231,89 @@ class Handler(BaseHTTPRequestHandler):
         if not self.safe_host():
             return self.respond({'error':'Invalid host'},403)
         path=urllib.parse.urlsplit(self.path).path
+        plugin = self.chat_plugin
         if path=='/api/config':
             return self.respond({'live':self.live_enabled(),'accounts':self.accounts_enabled,'guest_idle_seconds':GUEST_IDLE_SECONDS,
                 'model':os.getenv('LAWYER_MODEL','Not configured'),'build':core.BUILD_ID,'chat_handoff':True,
+                'chat_plugin':plugin is not None,
                 'sample':core.DEMO_STORY,'source_count':len(core.sources()),'document_formats':FORMATS})
+        if plugin and path in ('/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'):
+            return self.respond(plugin.resource_metadata())
+        if plugin and path == '/.well-known/oauth-authorization-server':
+            return self.respond(plugin.oauth_metadata())
+        if plugin and path == '/oauth/authorize':
+            try:
+                html = plugin.authorize_form(self.oauth_fields(self.query_string))
+            except ValueError as exc:
+                return self.respond({'error':str(exc)}, 400)
+            return self.respond(html, content_type='text/html; charset=utf-8')
+        if plugin and path == '/mcp':
+            return self.respond(b'', 405, headers={'Allow':'POST'})
         files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8')}
         if path not in files:
             return self.respond({'error':'Not found'},404)
         filename,typ=files[path]
         self.respond((STATIC/filename).read_bytes(),content_type=typ)
+
+    @staticmethod
+    def oauth_fields(encoded):
+        if len(encoded) > 8_192:
+            raise ValueError('OAuth request is too large.')
+        pairs = urllib.parse.parse_qsl(encoded, keep_blank_values=True, max_num_fields=24)
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError('Duplicate OAuth request fields.')
+        return fields
+
+    def plugin_oauth_post(self):
+        try:
+            lengths = self.headers.get_all('Content-Length', [])
+            if (len(lengths) != 1 or self.headers.get('Transfer-Encoding')
+                    or not lengths[0].isascii() or not lengths[0].isdecimal()
+                    or len(lengths[0]) > 4 or not 0 < int(lengths[0]) <= 8192):
+                raise ValueError('Invalid OAuth request size.')
+            if self.headers.get('Content-Type', '').split(';')[0] != 'application/x-www-form-urlencoded':
+                raise ValueError('Expected an OAuth form.')
+            if self.path == '/oauth/authorize' and self.headers.get('Origin') != self.request_origin():
+                return self.respond({'error':'Invalid authorization origin.'}, 403)
+            fields = self.oauth_fields(self.rfile.read(int(lengths[0])).decode('utf-8'))
+            if self.path == '/oauth/token':
+                token = self.chat_plugin.exchange(fields)
+                return self.respond(token) if token else self.respond({'error':'invalid_grant'}, 400)
+            approval = self.chat_plugin.approve(fields)
+            if not approval:
+                return self.respond({'error':'Private linking key rejected. Return to the previous page and retry.'}, 403)
+            location, cookie = approval
+            return self.respond(b'', 303, headers={'Location':location,'Set-Cookie':cookie})
+        except (ValueError, UnicodeError):
+            return self.respond({'error':'Invalid or expired OAuth request.'}, 400)
+
+    def plugin_rpc(self, payload):
+        version = self.headers.get('MCP-Protocol-Version')
+        if version is not None and version not in VERSIONS:
+            return self.respond({'error':'Unsupported MCP protocol version.'}, 400)
+        owner = self.chat_plugin.authorized_owner(self.headers)
+        if owner is None:
+            return self.respond({'error':'ChatGPT authorization is required.'}, 401,
+                                headers=self.chat_plugin.challenge())
+
+        def call(name, arguments):
+            with LOCK:
+                now = time.monotonic()
+                handoff = next((session.chat_handoff for session in GUESTS.values()
+                                if session.plugin_owner == owner and session.deadline > now and session.chat_handoff
+                                and session.chat_handoff.deadline > now), None)
+                if handoff is None or handoff.code is None or not isinstance(arguments, dict):
+                    raise ValueError('No shared case.')
+                if name == 'read_shared_case' and not arguments:
+                    return {'case_ref':handoff.code,'case_input':handoff.inputs,'record_format':RECORD_FORMAT}
+                if name == 'submit_timeline_draft' and handoff.matches(arguments.get('case_ref')):
+                    handoff.submit(arguments.get('record'))
+                    return {'status':'ready','message':'The unconfirmed timeline is ready on the Case Companion website.'}
+                raise ValueError('Invalid tool or case.')
+
+        reply = mcp_reply(payload, call)
+        return self.respond(reply) if reply is not None else self.respond(b'', 202)
 
     def do_POST(self):
         if not self.safe_host():
@@ -245,6 +330,8 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError):
                 pass
             return self.respond({'error':'Cross-origin requests are not accepted'},403)
+        if self.chat_plugin and self.path in ('/oauth/authorize', '/oauth/token'):
+            return self.plugin_oauth_post()
         if self.headers.get('Content-Type','').split(';')[0]!='application/json':
             return self.respond({'error':'JSON required'},415)
         try:
@@ -258,10 +345,13 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(payload,dict):
                 raise ValueError('Expected a JSON object.')
             expire_guests()
+            if self.path == '/mcp' and self.chat_plugin:
+                return self.plugin_rpc(payload)
             if self.path in (ROUTE + 'read', ROUTE + 'submit'):
                 with LOCK:
                     handoff = next((session.chat_handoff for session in GUESTS.values()
-                                    if session.chat_handoff and session.chat_handoff.matches(payload.get('code'))), None)
+                                    if not session.plugin_owner and session.chat_handoff
+                                    and session.chat_handoff.matches(payload.get('code'))), None)
                     if handoff is None:
                         return self.respond({'error':'The handoff code is invalid, expired or already used.'}, 404)
                     if self.path == ROUTE + 'read':
@@ -282,19 +372,37 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path == '/api/guest-end':
                     drop_guest(guest)
                     return self.respond({'ok': True})
+                if self.path == ROUTE + 'plugin-status':
+                    handoff = GUESTS[guest].chat_handoff
+                    owner = self.chat_plugin.browser_owner(self.headers) if self.chat_plugin else None
+                    if (not owner or GUESTS[guest].plugin_owner != owner or not handoff
+                            or handoff.deadline <= time.monotonic()):
+                        return self.respond({'status':'closed'})
+                    return self.respond({'status':'ready' if handoff.record else 'pending'})
                 GUESTS[guest].deadline = time.monotonic() + GUEST_IDLE_SECONDS
-            if self.path == ROUTE + 'start':
+            if self.path in (ROUTE + 'start', ROUTE + 'plugin-share'):
+                via_plugin = self.path == ROUTE + 'plugin-share'
+                owner = self.chat_plugin.browser_owner(self.headers) if via_plugin and self.chat_plugin else None
+                if via_plugin and not owner:
+                    return self.respond({'error':'Link this browser using the private Case Companion plugin in ChatGPT first.'}, 403)
                 handoff = ChatHandoff.start(payload)
                 with LOCK:
                     if not session_active(guest):
                         return self.respond({'error':'Your guest session ended.'}, 401)
+                    if owner and any(other != guest and session.plugin_owner == owner and session.chat_handoff
+                                     for other, session in GUESTS.items()):
+                        return self.respond({'error':'A different tab already has a shared case. Finish or cancel it there.'}, 409)
                     GUESTS[guest].chat_handoff = handoff
+                    GUESTS[guest].plugin_owner = owner
+                if via_plugin:
+                    return self.respond({'status':'pending', 'expires_in':LIFETIME_SECONDS})
                 return self.respond({'code':handoff.code, 'expires_in':LIFETIME_SECONDS})
             if self.path == ROUTE + 'cancel':
                 with LOCK:
                     session = GUESTS.get(guest)
                     if session is not None:
                         session.chat_handoff = None
+                        session.plugin_owner = None
                 return self.respond({'ok':True})
             if self.path == '/api/pdf-preview':
                 return self.respond(extract_pdf(payload.get('pdf')))
@@ -312,14 +420,18 @@ class Handler(BaseHTTPRequestHandler):
                         return self.respond({'error':'Your guest session ended.'}, 401)
                     if from_chat:
                         handoff = GUESTS[guest].chat_handoff
-                        if handoff is None:
+                        if handoff is None or handoff.deadline <= time.monotonic():
                             return self.respond({'error':'Start a new ChatGPT handoff first.'}, 404)
+                        if GUESTS[guest].plugin_owner and (not self.chat_plugin or
+                                self.chat_plugin.browser_owner(self.headers) != GUESTS[guest].plugin_owner):
+                            return self.respond({'error':'Open the draft in the browser that shared the case.'}, 403)
                         if handoff.record is None:
                             return self.respond({'pending':True})
                         record, documents = handoff.record, handoff.documents
                         language = handoff.inputs['language']
                         seen, previous_review = [], None
                         GUESTS[guest].chat_handoff = None
+                        GUESTS[guest].plugin_owner = None
                     for old in [sid for sid, case in SESSIONS.items() if case['guest'] == guest]:
                         del SESSIONS[old]
                     sid = secrets.token_urlsafe(32)

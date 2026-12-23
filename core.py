@@ -19,7 +19,7 @@ from legal_documents import document_draft
 from research import CONCEPTS, concept_scores, has_phrase, normalise, relevant_passages
 
 ROOT = Path(__file__).resolve().parent
-BUILD_ID = 'openai-luna-v1'
+BUILD_ID = 'private-chat-plugin-v1'
 for line in (ROOT / '.env').read_text(encoding='utf-8').splitlines() if (ROOT / '.env').exists() else []:
     if '=' in line and not line.lstrip().startswith('#'):
         k, v = line.split('=', 1)

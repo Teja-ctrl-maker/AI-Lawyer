@@ -8,11 +8,13 @@ let accountUsername = null;
 let idleTimer;
 let lockedButtons = [];
 let handoffInput = null;
+let pluginRun = null;
+let pluginTimer;
 
 async function api(path, data = {}) {
     const guest = guestToken;
     if (!guest) throw new Error('Continue as a guest first.');
-    refreshGuestTimer();
+    if (path !== 'chat-handoff/plugin-status') refreshGuestTimer();
     const response = await fetch('/api/' + path, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
@@ -390,10 +392,15 @@ function clearHandoffPanel() {
     $('handoffPanel').hidden = true;
 }
 
+function shareInput() {
+    return {story: $('story').value, evidence: $('evidence').value,
+        language: $('language').value, documents: selectedPages()};
+}
+
 $('startHandoff').onclick = () => task(async () => {
-    const input = {story: $('story').value, evidence: $('evidence').value,
-                   language: $('language').value, documents: selectedPages()};
+    const input = shareInput();
     const {code} = await request('chat-handoff/start', input);
+    clearPluginPanel();
     handoffInput = input;
     $('handoffPrompt').value = `Use the Case Companion handoff at ${location.origin}. ` +
         `POST JSON {"code":"${code}"} to /api/chat-handoff/read. Read the returned case and instructions, ` +
@@ -410,7 +417,10 @@ $('receiveHandoff').onclick = () => task(async () => {
         $('handoffStatus').textContent = 'The draft is still pending. Try again after ChatGPT confirms it sent the draft.';
         return;
     }
-    const input = handoffInput;
+    loadHandoffDraft(result, handoffInput, 'ChatGPT handoff');
+});
+
+function loadHandoffDraft(result, input, mode) {
     clearCaseScreen();
     caseId = result.id;
     record = result.record;
@@ -421,14 +431,83 @@ $('receiveHandoff').onclick = () => task(async () => {
     restorePassages(result.documents);
     remember('You', 'Story and evidence', [$('story').value, $('evidence').value].filter(Boolean).join('\n\n'));
     remember('ChatGPT', 'Draft timeline', recordText(record));
-    $('mode').textContent = 'ChatGPT handoff';
+    $('mode').textContent = mode;
     renderRecord();
     $('caseReview').scrollIntoView({behavior:'smooth'});
-});
+}
 
 $('cancelHandoff').onclick = () => task(async () => {
     await request('chat-handoff/cancel');
     clearHandoffPanel();
+});
+
+function clearPluginPanel() {
+    clearTimeout(pluginTimer);
+    pluginRun = null;
+    $('pluginStatus').textContent = '';
+    $('cancelPlugin').hidden = true;
+}
+
+function samePluginInput(run) {
+    return run.caseId === caseId && run.record === record &&
+        run.editorText === $('recordEditor').value &&
+        JSON.stringify(run.input) === JSON.stringify(shareInput());
+}
+
+async function checkPluginDraft(run) {
+    if (run !== pluginRun || run.guest !== guestToken) return;
+    try {
+        const {status} = await request('chat-handoff/plugin-status');
+        if (run !== pluginRun || run.guest !== guestToken) return;
+        if (status === 'closed') {
+            clearPluginPanel();
+            $('pluginStatus').textContent = 'The share ended. Share the story again to start a new draft.';
+            return;
+        }
+        if (status === 'ready' && !busy) {
+            if (!samePluginInput(run)) {
+                $('pluginStatus').textContent = 'Your case changed. Share the updated story to get a fresh draft.';
+                return;
+            }
+            await task(async () => {
+                const fields = [...document.querySelectorAll('input, select, textarea')]
+                    .map(field => [field, field.disabled]);
+                fields.forEach(([field]) => field.disabled = true);
+                try {
+                    const draft = await request('chat-handoff/receive');
+                    loadHandoffDraft(draft, run.input, 'Private ChatGPT plugin');
+                } finally {
+                    fields.forEach(([field, disabled]) => field.disabled = disabled);
+                }
+            });
+        }
+    } catch {
+        if (run === pluginRun) $('pluginStatus').textContent = 'Waiting to reconnect and check for the draft…';
+    }
+    if (run === pluginRun && Date.now() < run.expires) {
+        pluginTimer = setTimeout(() => checkPluginDraft(run), 3000);
+    } else if (run === pluginRun) {
+        clearPluginPanel();
+        $('pluginStatus').textContent = 'The share expired. Share the story again to start a new draft.';
+    }
+}
+
+$('sharePlugin').onclick = () => task(async () => {
+    const input = shareInput();
+    const run = {input, caseId, record, editorText: $('recordEditor').value, guest: guestToken};
+    const {expires_in} = await request('chat-handoff/plugin-share', input);
+    clearHandoffPanel();
+    clearPluginPanel();
+    run.expires = Date.now() + expires_in * 1000;
+    pluginRun = run;
+    $('cancelPlugin').hidden = false;
+    $('pluginStatus').textContent = 'In ChatGPT, select Case Companion and say “Organise my shared case”. Leave this tab open for the draft.';
+    pluginTimer = setTimeout(() => checkPluginDraft(run), 3000);
+});
+
+$('cancelPlugin').onclick = () => task(async () => {
+    await request('chat-handoff/cancel');
+    clearPluginPanel();
 });
 
 const stageQuestions = {
@@ -625,6 +704,7 @@ $('print').onclick = () => {
 };
 function clearCaseScreen() {
     clearHandoffPanel();
+    clearPluginPanel();
     caseId = null;
     record = null;
     insights = null;
@@ -661,7 +741,7 @@ function clearCaseScreen() {
     show(0);
 }
 $('clear').onclick = () => task(async () => {
-    if (handoffInput) await request('chat-handoff/cancel');
+    if (handoffInput || pluginRun) await request('chat-handoff/cancel');
     if (caseId) await request('clear');
     clearCaseScreen();
 });
@@ -747,6 +827,7 @@ window.addEventListener('pageshow', event => {
 fetch('/api/config').then(r=>r.json()).then(c=>{
     config=c;
     $('chatHandoff').hidden = !c.chat_handoff;
+    $('chatPlugin').hidden = !c.chat_plugin;
     $('accountForm').hidden = c.accounts === false;
     $('demoInstructions').hidden = c.accounts !== false;
     if (c.accounts === false) {
