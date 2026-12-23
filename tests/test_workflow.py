@@ -98,6 +98,25 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(b'A &amp; B &lt;test&gt;',xml)
             self.assertIn(b'Times New Roman',xml)
 
+    def test_documents_follow_filing_stage(self):
+        from legal_documents import draft_choices
+        for stage, title in [('unknown', 'CONFIDENTIAL CASE BRIEF'), ('starting', 'CONSUMER GRIEVANCE'),
+                             ('reported', 'ACKNOWLEDGEMENT AND CURRENT STATUS'),
+                             ('notice', 'PROPOSED RESPONSE'), ('hearing', 'WRITTEN SUBMISSIONS'),
+                             ('decision', 'ORDER REVIEW BRIEF')]:
+            analysis = {'procedure': {'stage': stage, 'details': 'Step ABC'},
+                        'laws': [{'source_id': 'cpa-35'}]}
+            text = core.draft(self.case, analysis, {})
+            self.assertIn(title, text)
+            self.assertNotIn('COMPLAINT UNDER SECTION 35', text)
+            if stage != 'unknown':
+                self.assertIn('Step ABC', text)
+            if stage in ('decision', 'hearing'):
+                self.assertNotIn('Consumer commission complaint', draft_choices(analysis))
+        for source, kind in [('bns-303', 'Written police complaint'), ('fssa-26', 'Food safety grievance')]:
+            self.assertEqual(draft_choices({'procedure': {'stage': 'starting'},
+                                            'laws': [{'source_id': source}]})[0], kind)
+
     def test_consumer_complaint_uses_confirmed_account_and_review(self):
         record = {'events': [{'date': '2026-03-08', 'time': '09:00', 'description': 'Laptop stopped working.'}],
                   'goal': 'Refund Rs. 65,000'}

@@ -17,7 +17,7 @@ from chat_handoff import ChatHandoff, LIFETIME_SECONDS, RECORD_FORMAT, ROUTE
 from case_intelligence import catalogue_excerpts, compare_record, compare_review, fact_map, next_question, review_snapshot
 from evidence_plan import build_evidence_plan, document_checklist
 from court_guidance import build_court_guidance
-from legal_documents import FORMATS
+from legal_documents import FORMATS, draft_choices
 from private_chat_plugin import VERSIONS, mcp_reply
 from research import extract_pdf
 from legal_retrieval import legal_answer
@@ -569,6 +569,7 @@ class Handler(BaseHTTPRequestHandler):
                     result['court_guidance'] = build_court_guidance(case['record'], candidates, procedure)
                     attach_scope_checks(result, candidates, case['record'], procedure)
                     result['hypotheses'] = hypotheses(case['record'], result, candidates)
+                    result['draft_choices'] = draft_choices(result)
                     current_review = review_snapshot(result)
                     previous_review = review_snapshot(case.get('analysis')) or case.pop('previous_review', None)
                     case.pop('previous_review', None)

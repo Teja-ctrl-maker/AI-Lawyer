@@ -152,6 +152,12 @@ $('sessionToggle').onclick = () => {
 };
 
 function show(stage) {
+    if (stage === 3 && analysis && ($('procedureStage').value !== analysis.procedure.stage ||
+            $('procedureDetails').value.trim() !== analysis.procedure.details)) {
+        changeDraftStage();
+        notice('Update the legal review to use your new stage in Drafts.');
+        return;
+    }
     $('sessionToggle').setAttribute('aria-expanded', 'false');
     document.querySelectorAll('.stage').forEach((section, index) => section.hidden = index !== stage);
     document.querySelectorAll('.step').forEach((button, index) => {
@@ -748,6 +754,16 @@ async function runLegalReview(scrollToResults = true) {
     remember('Case Companion', 'Legal analysis and scenarios', analysisText(result));
     const draftInputs = Object.fromEntries(['demand', 'reference'].map(id => [id, $(id).value]));
     const hadAnalysis = Boolean(analysis);
+    const oldStep = analysis?.procedure;
+    if (oldStep?.stage !== result.analysis.procedure.stage || oldStep?.details !== result.analysis.procedure.details) {
+        $('formatFields').replaceChildren();
+        delete $('kind').dataset.manual;
+        if (oldStep && oldStep.stage !== result.analysis.procedure.stage) {
+            for (const id of ['recipient', 'reference', 'subject', 'enclosures']) $(id).value = '';
+            draftInputs.reference = '';
+            draftInputs.demand = record.goal;
+        }
+    }
     resetAnalysis();
     analysis = result.analysis;
     sourceList = result.sources;
@@ -849,27 +865,40 @@ $('citationDialog').onclick=e=>{if(e.target===$('citationDialog'))$('citationDia
 $('toScenarios').onclick=()=>show(2);$('toDocuments').onclick=()=>show(3);
 const draftFields = ['kind', 'sender', 'recipient', 'subject', 'reference', 'facts', 'demand', 'enclosures'];
 
+function changeDraftStage() {
+    show(1);
+    $('procedureStage').closest('details').open = true;
+    $('procedureStage').focus();
+    $('procedureStage').scrollIntoView({block: 'center'});
+}
+$('changeDraftStage').onclick = changeDraftStage;
+
 function updateDraftRecommendation() {
     const suggestion = $('draftRecommendation');
     suggestion.hidden = !analysis || !record;
     if (suggestion.hidden) return;
-    const ids = analysis.laws.filter(law => law.support !== 'unsupported').map(law => law.source_id);
-    const facts = [record.summary, analysis.procedure?.details, ...record.events.map(event => event.description)].join(' ');
-    let kind = 'Case brief';
-    if (analysis.procedure?.stage === 'notice' && /\b(?:legal notice|notice of breach|demand notice|notice to comply)\b/i.test(facts)) {
-        kind = 'Reply to notice';
-    } else if (ids.some(id => id.startsWith('fssa-'))) {
-        kind = 'Food safety grievance';
-    } else if (ids.includes('cpa-35') && !ids.some(id => id.startsWith('sra-'))) {
-        kind = 'Consumer commission complaint';
-    } else if (analysis.procedure?.stage === 'starting' && ids.some(id => /^bns-(30[3459]|63|64)$/.test(id))) {
-        kind = 'Written police complaint';
+    const procedure = analysis.procedure;
+    const choices = analysis.draft_choices || ['Case brief'];
+    const picker = $('kind');
+    const changed = picker.dataset.stage !== procedure.stage;
+    const selected = !changed && picker.dataset.manual ? picker.value : choices[0];
+    const group = (label, names) => {
+        const el = document.createElement('optgroup');
+        el.label = label;
+        el.append(...names.map(name => new Option(name, name)));
+        return el;
+    };
+    picker.replaceChildren(group('For this stage', choices),
+        group('Other formats • check the stage before using', Object.keys(config.document_formats).filter(name => !choices.includes(name))));
+    picker.value = selected;
+    if (changed) {
+        delete picker.dataset.manual;
+        picker.dataset.stage = procedure.stage;
     }
-    suggestion.textContent = `Suggested format for review: ${kind}. Choose the document that matches your intended next step.`;
-    if (!$('kind').dataset.manual && $('kind').value !== kind && config.document_formats[kind]) {
-        $('kind').value = kind;
-        renderDraftFields();
-    }
+    suggestion.textContent = procedure.stage === 'unknown'
+        ? 'Stage unconfirmed. Choose your latest step to get a filing-specific draft.'
+        : procedure.label + ' · Choose your next action. ' + procedure.guidance;
+    renderDraftFields();
     const timeline = draftTimeline();
     if ((!$('facts').value || $('facts').value === previousTimeline) && timeline.length <= 26000) {
         $('facts').value = timeline;
@@ -880,21 +909,36 @@ function updateDraftRecommendation() {
 function renderDraftFields() {
     const spec = config?.document_formats?.[$('kind').value];
     if (!spec) return;
+    const kind = $('kind').value;
+    const suggested = {
+        'Report status request': 'Please acknowledge my report, provide its current status and identify any further information required from me.',
+        'Supplement to existing report': 'Please acknowledge this update and let me know how it can be placed on the existing record.',
+        'Notice response for review': '',
+        'Hearing submissions for review': '',
+        'Order compliance request': '',
+    };
+    if (record && ($('demand').value === record.goal || $('demand').value === previousDemand)) {
+        previousDemand = suggested[kind] ?? record.goal;
+        $('demand').value = previousDemand;
+    }
     $('consumerPreparation').hidden = $('kind').value !== 'Consumer commission complaint';
     $('senderLabel').textContent = spec.parties[0];
     $('recipientLabel').textContent = spec.parties[1];
     $('demandLabel').textContent = spec.action;
     $('formatHelp').innerHTML = esc(spec.help) + (spec.source ? ' ' + officialLink(spec.source, 'Official guidance ↗') : '');
     const current = Object.fromEntries([...$('formatFields').querySelectorAll('textarea')].map(field => [field.name, field.value]));
-    $('formatFields').innerHTML = Object.entries(spec.fields).map(([key, label]) => `
+    const fields = spec.layout ? {latest: 'Latest reported step • edit before including', ...spec.fields} : spec.fields;
+    $('formatFields').innerHTML = Object.entries(fields).map(([key, label]) => `
         <label for="document-${esc(key)}">${esc(label)}</label>
         <textarea name="${esc(key)}" id="document-${esc(key)}" autocomplete="off" rows="2" maxlength="3000"></textarea>`).join('');
-    for (const field of $('formatFields').querySelectorAll('textarea')) field.value = current[field.name] ?? '';
+    for (const field of $('formatFields').querySelectorAll('textarea')) field.value = current[field.name] ?? (field.name === 'latest' ? analysis?.procedure?.details || '' : '');
 }
 
 let previousTimeline = '';
+let previousDemand = '';
 $('kind').onchange = () => {
     $('kind').dataset.manual = 'yes';
+    $('documentOutput').hidden = true;
     renderDraftFields();
 };
 function draftTimeline() {
@@ -957,7 +1001,9 @@ function clearCaseScreen() {
     $('language').value = 'English';
     $('kind').value = 'Case brief';
     delete $('kind').dataset.manual;
+    delete $('kind').dataset.stage;
     previousTimeline = '';
+    previousDemand = '';
     $('formatFields').replaceChildren();
     renderDraftFields();
     updateProcedureQuestion();

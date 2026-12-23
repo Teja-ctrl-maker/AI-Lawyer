@@ -86,6 +86,99 @@ FORMATS = {
     },
 }
 
+def stage_form(title, help_text, parties, action, fields, layout):
+    return dict(title=title, help=help_text, parties=parties, action=action,
+                fields=fields, layout=layout)
+
+
+FORMATS.update({
+    'Consumer grievance to seller': stage_form(
+        'REQUEST FOR RESOLUTION OF A CONSUMER GRIEVANCE',
+        'Use for a direct request to a seller or service provider. This does not file a Commission complaint.',
+        ['Customer and contact address', 'Seller or service provider and grievance address'],
+        'Resolution requested, amount if applicable and preferred response method',
+        {'purchase': 'Order, date, price paid and product or service',
+         'shortcoming': 'What was promised and what went wrong',
+         'attempts': 'Previous support contacts and responses, if any'}, 'letter'),
+    'Report status request': stage_form(
+        'REQUEST FOR ACKNOWLEDGEMENT AND CURRENT STATUS',
+        'Follow up on an existing report. Identify the receiving office and original reference.',
+        ['Person who made the report', 'Officer, registry or grievance team that received it'],
+        'Acknowledgement, current status and outstanding requirements requested',
+        {'filing': 'Date, receiving office, method and acknowledgement number',
+         'progress': 'Last update and outstanding steps'}, 'letter'),
+    'Supplement to existing report': stage_form(
+        'ADDITIONAL INFORMATION FOR AN EXISTING REPORT',
+        'Use only if the receiving office accepts updates this way. Check any permission required for a pending proceeding.',
+        ['Reporting party and contact', 'Officer or office handling the original report'],
+        'How the update should be recorded or acknowledged',
+        {'filing': 'Original report reference, office and filing date',
+         'addition': 'New facts or corrections and when they became known',
+         'relevance': 'Which earlier statement or issue each update affects'}, 'letter'),
+    'Notice response for review': stage_form(
+        'PROPOSED RESPONSE FOR ADVOCATE REVIEW',
+        'Check the issuing authority, required form and response date before filing. Use Reply to notice for private correspondence.',
+        ['Responding party and role', 'Issuing authority, proceeding and other parties'],
+        'Directions or outcome requested',
+        {'service_record': 'Notice date, receipt, method of service and stated response date',
+         'directions': 'Exact allegations or directions, by paragraph',
+         'position': 'Response to each point and supporting records',
+         'unresolved': 'Items needing verification before any admission'}, 'review'),
+    'Hearing submissions for review': stage_form(
+        'PROPOSED WRITTEN SUBMISSIONS FOR HEARING',
+        'Match the next listed issue and latest directions. Check whether written submissions are permitted.',
+        ['Party making submissions and role', 'Other parties and roles'],
+        'Specific direction sought at this hearing',
+        {'listing': 'Forum, case number, hearing date and listed purpose',
+         'directions': 'Previous directions and compliance',
+         'issues_listed': 'Issues for determination at this hearing',
+         'arguments': 'Submissions by issue, verified authorities and record page references',
+         'opposing': 'Other side’s position and response'}, 'review'),
+    'Order review brief': stage_form(
+        'CONFIDENTIAL ORDER REVIEW BRIEF',
+        'For counsel to assess options and urgent dates. This brief does not file an appeal or suspend a deadline.',
+        ['Party seeking review and role', 'Other parties and roles'],
+        'Outcome sought and urgent questions for counsel',
+        {'order': 'Forum, case number, order date and date received',
+         'operative': 'Exact operative directions and dates stated',
+         'compliance': 'Steps taken, amounts received and outstanding obligations',
+         'challenge': 'Disputed findings, reasons and supporting pages'}, 'review'),
+    'Order compliance request': stage_form(
+        'REQUEST FOR COMPLIANCE WITH ORDER',
+        'Send to the party directed to act only after checking the order, due date and any stay. This is not an execution application.',
+        ['Requesting party and address', 'Party directed to comply and address'],
+        'Specific outstanding performance and confirmation requested',
+        {'order': 'Forum, case number, order date and service details',
+         'operative': 'Exact direction, relevant paragraph and due date',
+         'compliance': 'Performance to date, balance and any stay or modification'}, 'letter'),
+})
+
+
+def draft_choices(analysis):
+    stage = analysis.get('procedure', {}).get('stage', 'unknown')
+    ids = {law['source_id'] for law in analysis.get('laws', []) if law.get('support') != 'unsupported'}
+    consumer = 'cpa-35' in ids and not any(i.startswith('sra-') for i in ids)
+    initial = []
+    if any(i.startswith('fssa-') for i in ids):
+        initial.append('Food safety grievance')
+    if ids.intersection({'bns-303', 'bns-304', 'bns-305', 'bns-309', 'bns-63', 'bns-64'}):
+        initial.append('Written police complaint')
+    if consumer:
+        initial.extend(['Consumer grievance to seller', 'Consumer commission complaint'])
+    if any(i.startswith('sra-') for i in ids):
+        initial.extend(['Legal notice', 'Civil plaint for advocate review'])
+    choices = {
+        'starting': initial,
+        'reported': ['Report status request', 'Supplement to existing report'],
+        'notice': ['Notice response for review', 'Reply to notice'],
+        'hearing': ['Hearing submissions for review'],
+        'decision': ['Order review brief', 'Order compliance request'],
+    }.get(stage, [])
+    if consumer and stage in ('reported', 'notice'):
+        choices.append('Consumer commission complaint')
+    return choices + ['Case brief']
+
+
 FORMAT_ALIASES = {'Complaint draft': 'Consumer commission complaint'}
 PLEADINGS = {'Consumer commission complaint', 'Civil plaint for advocate review'}
 NOTICES = {'Legal notice', 'Payment demand notice', 'Reply to notice'}
@@ -133,7 +226,7 @@ def consumer_complaint(fields, sender, recipient, subject, reference, facts, act
 def document_draft(record, options, analysis=None):
     if not isinstance(options, dict):
         raise ValueError('Choose a document format and provide its fields.')
-    kind = options.get('kind', 'Legal notice')
+    kind = options.get('kind', draft_choices(analysis)[0] if analysis and 'procedure' in analysis else 'Legal notice')
     if not isinstance(kind, str):
         raise ValueError('Unsupported document type.')
     kind = FORMAT_ALIASES.get(kind, kind)
@@ -154,7 +247,7 @@ def document_draft(record, options, analysis=None):
     action = value('demand', '[Specify the requested action or relief]')
     facts = value('facts', limit=26000)
     consumer = kind == 'Consumer commission complaint'
-    if consumer and 'facts' not in options:
+    if (consumer or 'layout' in spec) and 'facts' not in options:
         lines = []
         for event in record.get('events', []):
             stamp = ' '.join(filter(None, [event.get('date') or event.get('day'), event.get('time')]))
@@ -183,6 +276,29 @@ def document_draft(record, options, analysis=None):
         return f'{label}\n{fields[key] or "[Complete if applicable]"}'
 
     paragraphs = ['DRAFT FOR REVIEW', spec['title']]
+    if 'layout' in spec:
+        letter = spec['layout'] == 'letter'
+        if letter:
+            paragraphs.extend(['Date: [date of issue]', f'From: {sender}\nTo: {recipient}'])
+        else:
+            paragraphs.extend(['FOR REVIEW ONLY — NOT FILED', spec['parties'][0] + '\n' + sender,
+                               spec['parties'][1] + '\n' + recipient])
+        if reference:
+            paragraphs.append('Reference: ' + reference)
+        if value('subject'):
+            paragraphs.append('Subject: ' + subject)
+        if letter:
+            paragraphs.append('Sir / Madam,')
+        latest = value('latest', '' if 'latest' in options else (analysis or {}).get('procedure', {}).get('details', ''))
+        if latest:
+            paragraphs.extend(['LATEST REPORTED STEP', latest])
+        first, *remaining = fields
+        paragraphs.extend([section(first), 'RELEVANT BACKGROUND', facts])
+        paragraphs.extend(section(key) for key in remaining)
+        paragraphs.extend([spec['action'].upper(), action, 'ENCLOSURES' if letter else 'RECORDS FOR REVIEW', enclosures])
+        if letter:
+            paragraphs.extend(['Yours faithfully,', 'Signature: ____________________\n[Name and place]'])
+        return checked_draft(paragraphs)
     if kind in NOTICES:
         paragraphs.append('Date: [date of issue]')
         if fields.get('service'):

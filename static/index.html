@@ -110,7 +110,7 @@
 </form>
 <form id="legalForm" class="card">
   <details class="scope">
-  <summary>Add or change the case stage <span class="optional">Optional</span></summary>
+  <summary>Choose your filing stage for Drafts</summary>
   <label for="procedureStage">Latest step</label>
   <select id="procedureStage">
     <option value="unknown">I’m unsure</option>
@@ -147,11 +147,12 @@
 <div class="stage-heading"><div><div class="eyebrow">Step 04 of 04</div><h1>Drafts</h1><p class="lead">Prepare an editable document from your confirmed account. Review it before use.</p></div></div>
 <article class="card">
   <div class="form-grid">
-    <div><label for="kind">Document type</label><select id="kind"><option>Case brief</option></select></div>
+    <div><label for="kind">What do you want to prepare?</label><select id="kind"><option>Case brief</option></select></div>
     <div><label for="font">Font</label><select id="font"><option>Times New Roman</option><option>Arial</option><option>Calibri</option></select></div>
     <div><label for="size">Font size</label><select id="size"><option>12</option><option>11</option><option>13</option><option>14</option></select></div>
   </div>
   <p id="draftRecommendation" class="fine" hidden></p>
+  <button type="button" id="changeDraftStage" class="quiet">Change filing stage in Legal review</button>
   <p id="formatHelp" class="fine"></p>
   <details id="consumerPreparation" hidden>
     <summary>Before filing · purchaser’s checklist (excluded from the draft)</summary>
@@ -253,4 +254,4 @@
   <p><a id="legalSourcePage" hidden target="_blank" rel="noopener noreferrer">Open page in original official PDF ↗</a></p>
   <pre id="legalEntryText" class="source-text" hidden></pre>
 </dialog>
-<div id="printArea"></div><script src="/app.js?v=arguments"></script></body></html>
+<div id="printArea"></div><script src="/app.js?v=stage-drafts"></script></body></html>
