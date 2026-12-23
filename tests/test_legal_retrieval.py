@@ -55,7 +55,7 @@ class LegalRetrievalTests(unittest.TestCase):
                          '8 November 2023')
 
     def test_model_can_select_only_a_retrieved_passage(self):
-        question = 'What are the licensing and registration requirements for a food business?'
+        question = 'What are the duties of a food analyst?'
         chooser = Mock(return_value=1)
         answer = legal_answer(question, self.food, chooser)
         asked, shortlist = chooser.call_args.args
@@ -63,7 +63,13 @@ class LegalRetrievalTests(unittest.TestCase):
         self.assertEqual(answer['sources'], shortlist[:1])
         self.assertEqual(answer['mode'], 'Self-hosted passage selection')
         fallback = legal_answer(question, self.food, Mock(return_value=999))
-        self.assertEqual(fallback['sources'][0]['id'], 'fssa-31')
+        self.assertEqual(fallback['sources'][0]['id'], 'fssa-46')
         self.assertEqual(fallback['mode'], 'Retrieved source')
         abstention = legal_answer(question, self.food, Mock(return_value=0))
         self.assertEqual(abstention['sources'], [])
+
+    def test_clear_statutory_heading_match_does_not_require_model(self):
+        chooser = Mock(return_value=0)
+        answer = legal_answer('How does licensing and registration of food businesses work?', self.food, chooser)
+        self.assertEqual([source['id'] for source in answer['sources']], ['fssa-31'])
+        chooser.assert_not_called()

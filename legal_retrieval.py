@@ -185,6 +185,12 @@ def legal_answer(question, record, choose=None):
     ranked.sort(key=lambda pair: -pair[0])
     if not ranked:
         return result(NO_ANSWER)
+    top_score, top = ranked[0]
+    # Several heading terms and a clear gap are stronger evidence than reranking
+    # with the small model, which can otherwise abstain on a direct title match.
+    if (len(ranked) > 1 and len(query_terms & headings[top['id']]) >= 2
+            and top_score >= 1.25 * ranked[1][0]):
+        return source_answer([top], date, result)
     rows = [row for _, row in ranked[:3]]
     # Model may pick only from the shortlist, or abstain. Source text and citations
     # are always rendered by the server and cannot be changed by the model.
