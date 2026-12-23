@@ -16,6 +16,34 @@ def long_story(count, days):
 
 
 class LongTimelineTests(unittest.TestCase):
+    def test_actions_and_notes(self):
+        record = core.offline_intake(
+            'I am a student. I live in Pune. On 5 May 2025 I paid Rs. 400 and the seller refused delivery. '
+            'I have the invoice and I want a refund. Can I complain?', '')
+        self.assertEqual([e['date'] for e in record['events']], ['2025-05-05'] * 2)
+        self.assertEqual(record['context'], ['I am a student.'])
+        self.assertEqual(record['asked'], ['Can I complain?'])
+        self.assertEqual(record['goal'], 'I want a refund.')
+        self.assertEqual(record['evidence'], ['I have the invoice'])
+        updated = core.offline_intake('I have another screenshot.', '', record)
+        self.assertEqual(updated['events'], record['events'])
+        self.assertEqual(len(updated['evidence']), 2)
+
+    def test_heading_and_disputed_statement(self):
+        record = core.offline_intake(
+            '7 May 2025:\nAt 11 am I called and at 12 pm I filed a complaint. '
+            'The seller claimed I received the parcel. I did not receive it. '
+            'What if they deny it?', '')
+        self.assertEqual(len(record['events']), 4)
+        self.assertTrue(all(e['date'] == '2025-05-07' for e in record['events']))
+        self.assertIn('claimed I received', record['events'][2]['description'])
+
+    def test_mixed_long_account(self):
+        story = long_story(120, 6).replace('\n', '\nI have a receipt. What can I do?\n')
+        record = core.offline_intake(story, '')
+        self.assertEqual(len(record['events']), 120)
+        self.assertEqual(len(record['asked']), 119)
+
     def test_date_heading_across_batch_boundaries(self):
         story = 'On 3 May 2025 I opened a support ticket.\n' + '\n'.join(
             f'At 10:{minute:02d} I recorded a call.' for minute in reversed(range(55)))

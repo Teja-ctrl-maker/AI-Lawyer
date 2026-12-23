@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 from vendor.upstream_prompt import GROUNDING
 from legal_documents import document_draft
+from event_intake import EVIDENCE, split_story
 from research import CONCEPTS, concept_scores, has_phrase, normalise, relevant_passages
 
 ROOT = Path(__file__).resolve().parent
@@ -348,6 +349,12 @@ def validate_record(record):
     if sum(len(note) + 1 for note in evidence) > 500_000:
         raise ValueError('The combined evidence notes are too large. Shorten the notes before continuing.')
     out['evidence'] = evidence[:]
+    for key in ('context', 'asked'):
+        if record.get(key):
+            notes = record[key]
+            if not isinstance(notes, list) or any(not isinstance(note, str) for note in notes):
+                raise ValueError('Expected a list of case notes.')
+            out[key] = notes[:]
     events = record.get('events')
     if not isinstance(events, list) or not events:
         raise ValueError('Describe at least one event to create a timeline.')
@@ -390,7 +397,7 @@ def document_passages(rows):
     return clean
 
 
-def offline_intake(story, evidence):
+def offline_intake(story, evidence, previous_record=None):
     """Extract common English time cues and preserve unresolved calendar dates."""
     events = []
     reported_evidence = [evidence] if evidence else []
@@ -399,13 +406,18 @@ def offline_intake(story, evidence):
     day_number = 1
     ambiguous_dates = False
     single_day = bool(re.search(r'\b(?:all (?:of this |events )?happened (?:on )?the same day|all in one day)\b', story, re.I))
-    segments = re.split(r'(?<![ap]\.m\.)(?<=[.!?;])\s+|\n+|,?\s+\b(?:and then|then)\s+(?=(?:at|around|on|in|the next)\b)', story, flags=re.I)
-    for sentence in segments:
-        if not sentence.strip():
+    segments, notes = split_story(story)
+    reported_evidence.extend(notes['evidence'])
+    if not segments and not previous_record:
+        raise ValueError('What happened? Include an action or incident, such as “I paid the seller and the item never arrived.”')
+    heading = False
+    for sentence, continuation in segments:
+        header = re.sub(r'^on\s+', '', sentence, flags=re.I).rstrip(':. ')
+        if DATE_PATTERN.fullmatch(header) and calendar_date(header):
+            active_date, day, heading = calendar_date(header), '', True
+            notes['context'].append(sentence)
             continue
-        if sentence.strip().startswith('Additional clarification from the user ('):
-            continue
-        if re.search(r'\b(have|evidence|receipt|invoice|agreement|document|witness|screenshot)\b',sentence,re.I):
+        if EVIDENCE.search(sentence):
             reported_evidence.append('User statement (unverified): '+sentence.strip())
         dates = list(dict.fromkeys(parsed for match in DATE_PATTERN.finditer(sentence)
                                    if (parsed := calendar_date(match.group()))))
@@ -432,8 +444,10 @@ def offline_intake(story, evidence):
             if not date and not day:
                 day = 'Same day'
         times = list(TIME_PATTERN.finditer(sentence))
-        if (active_date and not date and times and
-                re.match(r'^\s*(?:at|around|about|approximately)\s+', sentence, re.I)
+        if dates or explicit_day:
+            heading = False
+        if (active_date and not date and (heading or continuation or
+                (times and re.match(r'^\s*(?:at|around|about|approximately)\s+', sentence, re.I)))
                 and not re.search(r'\b(?:days?|weeks?|months?|yesterday|tomorrow|later|before|after)\b', sentence, re.I)):
             date = active_date
             inferred_day = True
@@ -476,8 +490,20 @@ def offline_intake(story, evidence):
     if len(events) > 24 or len(story) > 4500:
         summary = (f'I found {len(events)} statements across {len(known_dates)} explicit calendar dates. '
                    'Check the placement of statements with missing dates or times.')
+    if previous_record:
+        return validate_record({
+            **previous_record,
+            'events': previous_record['events'] + events,
+            'goal': ' '.join(notes['goals']) or previous_record['goal'],
+            'location': ' '.join(notes['locations']) or previous_record['location'],
+            'context': previous_record.get('context', []) + notes['context'],
+            'asked': previous_record.get('asked', []) + notes['asked'],
+            'evidence': list(dict.fromkeys(previous_record['evidence'] + reported_evidence)),
+        })
     return validate_record({'summary': summary,
-        'goal': 'Please confirm the outcome you want.', 'location': 'Please confirm city and state.',
+        'goal': ' '.join(notes['goals']) or 'Please confirm the outcome you want.',
+        'location': ' '.join(notes['locations']) or 'Please confirm city and state.',
+        'context': notes['context'], 'asked': notes['asked'],
         'events': events, 'evidence': list(dict.fromkeys(reported_evidence)), 'contradictions': [],
         'questions': questions})
 
@@ -503,15 +529,10 @@ def intake(story, evidence='', language='English', demo=False, documents=(), *, 
             'contradictions': [], 'questions': ['What reason did the seller give?', 'Is there a warranty or inspection report?',
                 'Has the seller offered a repair or disputed how the machine was used?']})
     if use_live is False or not configured():
-        record = offline_intake(story, evidence)
+        record = offline_intake(story, evidence, previous_record)
         if previous_record:
-            record = validate_record({
-                **previous_record,
-                'events': previous_record['events'] + record['events'],
-                'evidence': list(dict.fromkeys(previous_record['evidence'] + record['evidence'])),
-            })
             record['questions'] = record['questions'][:4] + [
-                'I added your update to the timeline. Check whether it corrects or replaces an earlier event.',
+                'I added your update to the case. Check whether it corrects or replaces an earlier event.',
             ]
         record['evidence'].extend(f"{page['ref']} Selected PDF passage (unverified)"
                                   for page in documents)

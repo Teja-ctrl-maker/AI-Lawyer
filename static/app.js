@@ -259,6 +259,8 @@ function renderRecord() {
         '<p>' + esc(record.summary) + '</p>',
         '<p><strong>Desired outcome:</strong> ' + esc(record.goal) + '</p>',
         '<p><strong>Location:</strong> ' + esc(record.location) + '</p>',
+        record.context?.length ? '<h3>Background</h3>' + list(record.context) : '',
+        record.asked?.length ? '<h3>Your questions</h3>' + list(record.asked) : '',
         '<h3>Timeline</h3>' + renderTimeline(record.events),
         '<h3>Evidence reported or provided</h3>' + (record.evidence.length ? list(record.evidence) :
             '<p>You can explore possible legal issues from your description and add supporting material later.</p>'),
@@ -1149,7 +1151,7 @@ function recordText(caseRecord) {
     });
     return [caseRecord.summary, 'Desired outcome: ' + caseRecord.goal, 'Location: ' + caseRecord.location,
         'Timeline\n' + events.join('\n'),
-        ...['evidence', 'questions', 'contradictions'].filter(key => caseRecord[key].length)
+        ...['context', 'asked', 'evidence', 'questions', 'contradictions'].filter(key => caseRecord[key]?.length)
             .map(key => key[0].toUpperCase() + key.slice(1) + '\n' + caseRecord[key].join('\n'))].join('\n\n');
 }
 

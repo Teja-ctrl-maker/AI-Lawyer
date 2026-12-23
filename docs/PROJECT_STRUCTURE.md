@@ -4,6 +4,7 @@
 | --- | --- |
 | `server.py` | Local server entry point, guest sessions, routes and case review state. |
 | `hosted.py`, `Procfile`, `requirements.txt` | Hosted website entry point and runtime dependencies. |
+| `event_intake.py` | Before date sorting, `split_story` separates English background, questions, goals, locations and evidence from possible events. It keeps reported speech together and marks same-sentence continuations for date review. Unrecognized statements remain timeline candidates to avoid losing details. |
 | `core.py` | Intake, timeline validation, legal retrieval, optional model requests and DOCX export. |
 | `legal_retrieval.py` | Guest legal question answering. Searches the two complete Acts and reviewed excerpts, applies source-version checks, and produces cited answers or a coverage message. |
 | `consumer_graph.py` | Builds a local SQLite FTS5 index of Consumer Protection Act paragraphs on first use. Searches with BM25, follows statutory and editorial links, and returns the parent text for clause citations. |
