@@ -15,6 +15,7 @@
 <header class="topbar">
   <div class="workspace-label"><span class="pill" id="accountName" hidden></span><span class="pill" id="mode">Guest</span></div>
   <div class="session-actions">
+    <button id="openConsumerAct" class="quiet" type="button">Consumer Protection Act</button>
     <button id="openBackup" class="quiet">Download chat</button>
     <button id="openImport" class="quiet">Import chat</button>
     <button id="clear" class="quiet">Clear case</button>
@@ -172,4 +173,18 @@
   <p class="fine">Check this page number against the original file if you need the full page.</p>
   <pre id="passageText" class="source-text"></pre>
 </dialog>
-<div id="printArea"></div><script src="/app.js?v=self-hosted-timeline-v1"></script></body></html>
+<dialog id="consumerActDialog" aria-labelledby="consumerActTitle">
+  <form method="dialog"><button class="dialog-close" aria-label="Close Consumer Protection Act">×</button></form>
+  <h2 id="consumerActTitle">Consumer Protection Act, 2019</h2>
+  <p class="fine">Sections 1–107 as published in the Gazette on 9 August 2019. Check India Code for later changes, commencement notifications and related rules.</p>
+  <label for="consumerActQuery">Find a section or keyword</label>
+  <input id="consumerActQuery" type="search" maxlength="100" placeholder="For example, 69 or product liability">
+  <p id="consumerActStatus" class="fine" role="status"></p>
+  <label for="consumerActSections">Sections</label>
+  <select id="consumerActSections" disabled></select>
+  <h3 id="consumerActSectionTitle"></h3>
+  <p><a id="consumerActPage" hidden target="_blank" rel="noopener noreferrer">Open page in official Gazette PDF ↗</a></p>
+  <pre id="consumerActText" class="source-text" hidden></pre>
+  <p class="fine"><a href="https://www.indiacode.nic.in/indiacode/handle/123456789/15256?view_type=browse" target="_blank" rel="noopener noreferrer">View Act and related legislation on India Code ↗</a></p>
+</dialog>
+<div id="printArea"></div><script src="/app.js?v=consumer-protection-act"></script></body></html>

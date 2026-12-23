@@ -18,6 +18,18 @@ from private_chat_plugin import CLIENT_ID, CODEX_CLIENT_ID, REDIRECT_URI, SCOPE
 class HostedDemoTests(unittest.TestCase):
     origin = 'https://case-companion.onrender.com'
 
+    def test_consumer_act_is_public_and_contains_all_sections(self):
+        status, headers, body = self.call(hosted.create_app(self.origin), '/api/legal/consumer-protection-act')
+        self.assertEqual(status, 200)
+        self.assertIn('application/json', headers['Content-Type'])
+        act = json.loads(body)
+        sections = act['sections']
+        self.assertEqual([section['number'] for section in sections], list(range(1, 108)))
+        self.assertTrue(all(section['heading'] and section['text'] and 1 <= section['page'] <= 40
+                            for section in sections))
+        self.assertIn('two years', sections[68]['text'])
+        self.assertIn('General Clauses Act, 1897', sections[-1]['text'])
+
     def test_railway_domain_configures_public_https_origin(self):
         with patch.dict('os.environ', {'RAILWAY_PUBLIC_DOMAIN': 'case-companion.up.railway.app',
                                        'PORT': '8080'}, clear=True):

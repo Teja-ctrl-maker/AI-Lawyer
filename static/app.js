@@ -9,6 +9,55 @@ let idleTimer;
 let lockedButtons = [];
 let pluginRun = null;
 let pluginTimer;
+let consumerAct = null;
+
+function showConsumerActSection() {
+    const number = Number($('consumerActSections').value);
+    const section = consumerAct.sections.find(entry => entry.number === number);
+    $('consumerActSectionTitle').textContent = section ? `Section ${section.number}. ${section.heading}` : '';
+    $('consumerActText').textContent = section?.text ?? '';
+    $('consumerActText').hidden = !section;
+    $('consumerActPage').hidden = !section;
+    if (section) $('consumerActPage').href = `${consumerAct.source}#page=${section.page}`;
+}
+
+function filterConsumerAct() {
+    if (!consumerAct) return;
+    const query = $('consumerActQuery').value.trim().toLowerCase();
+    const number = /^(?:section\s+|§\s*)?(\d+)(?:\s*\(.*\))?$/u.exec(query);
+    const terms = query.split(/\s+/);
+    const matches = consumerAct.sections.filter(section => {
+        if (number) return section.number === Number(number[1]);
+        const searchable = `${section.heading} ${section.text}`.toLowerCase();
+        return terms.every(term => searchable.includes(term));
+    });
+    const select = $('consumerActSections');
+    select.replaceChildren(...matches.map(section => new Option(
+        `${section.number}. ${section.heading}`, section.number)));
+    select.disabled = !matches.length;
+    $('consumerActStatus').textContent = matches.length
+        ? `${matches.length} of ${consumerAct.sections.length} sections`
+        : 'No matching sections. Try a different keyword or section number.';
+    showConsumerActSection();
+}
+
+$('consumerActSections').addEventListener('change', showConsumerActSection);
+$('consumerActQuery').addEventListener('input', filterConsumerAct);
+$('openConsumerAct').addEventListener('click', async () => {
+    $('consumerActDialog').showModal();
+    if (!consumerAct) {
+        $('consumerActStatus').textContent = 'Loading sections…';
+        try {
+            const response = await fetch('/api/legal/consumer-protection-act');
+            if (!response.ok) throw new Error('Consumer Protection Act unavailable');
+            consumerAct = await response.json();
+        } catch {
+            $('consumerActStatus').textContent = 'The library could not load. Use the India Code link below.';
+            return;
+        }
+    }
+    filterConsumerAct();
+});
 
 async function api(path, data = {}) {
     const guest = guestToken;
