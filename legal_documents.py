@@ -38,6 +38,9 @@ FORMATS = {
         'action': 'Relief sought and calculation', 'source': CONSUMER, 'fields': {
             'forum': 'Name and place of the consumer commission',
             'transaction': 'Goods or services, order or invoice, purchase date and amount actually paid',
+            'use': 'Who bought or used the goods or services and for what purpose?',
+            'grounds': 'What standard or promise was not met? Identify the supporting record.',
+            'status': 'Current position, including any repair, replacement, refund or outstanding balance',
             'cause': 'What went wrong and when the cause of action arose',
             'prior': 'Earlier complaints and each opposite party’s response',
             'jurisdiction': 'Facts supporting territorial and monetary jurisdiction',
@@ -88,7 +91,46 @@ PLEADINGS = {'Consumer commission complaint', 'Civil plaint for advocate review'
 NOTICES = {'Legal notice', 'Payment demand notice', 'Reply to notice'}
 
 
-def document_draft(record, options):
+def consumer_complaint(fields, sender, recipient, subject, reference, facts, action, attachments, analysis):
+    ids = {law['source_id'] for law in analysis.get('laws', []) if law.get('support') != 'unsupported'}
+    def field(key):
+        return fields[key] or '[' + FORMATS['Consumer commission complaint']['fields'][key] + ']'
+
+    grounds = []
+    if 'cpa-2-10' in ids:
+        grounds.append('I submit that the reported shortcoming in the goods warrants examination as a possible defect under Section 2(10).')
+    if 'cpa-2-11' in ids:
+        grounds.append('I submit that the reported shortcoming in performance warrants examination as a possible deficiency in service under Section 2(11).')
+    grounds.append(field('grounds'))
+    prayer = 'I respectfully request that this Commission, on proof of the allegations, grant the following relief'
+    if 'cpa-39' in ids:
+        prayer += ' under Section 39'
+    annexures = '\n'.join(f'C-{i}  {item.strip()}' for i, item in enumerate(
+        (s for s in attachments.splitlines() if s.strip()), 1))
+    if attachments.casefold() == 'none' or attachments.startswith('['):
+        annexures = attachments
+    blocks = ['UNSIGNED DRAFT FOR REVIEW', 'BEFORE ' + field('forum'),
+              'Consumer Complaint No. ______ of ______', sender + '\n… Complainant',
+              'VERSUS', recipient + '\n… Opposite party or parties',
+              'CONSUMER COMPLAINT UNDER SECTION 35 OF THE CONSUMER PROTECTION ACT, 2019']
+    if subject:
+        blocks.append('Subject: ' + subject)
+    if reference:
+        blocks.append('Reference: ' + reference)
+    blocks += ['PARTIES AND JURISDICTION', field('transaction'),
+               'Consumer status under Section 2(7)\n' + field('use'),
+               'Monetary and territorial jurisdiction\n' + field('jurisdiction'),
+               'MATERIAL FACTS', facts, 'PRIOR COMPLAINTS AND RESPONSES', field('prior'),
+               'CURRENT POSITION', field('status'), 'GROUNDS OF COMPLAINT', *grounds,
+               'CAUSE OF ACTION AND LIMITATION', field('cause'), 'Limitation under Section 69\n' + field('limitation'),
+               'PRAYER', prayer + ':\n' + action, 'VERIFICATION',
+               'I, [full name], verify that paragraphs [numbers] are true to my personal knowledge and paragraphs [numbers] are based on [identify records or sources], which I believe to be true. The remaining statements are my submissions and requests for relief.',
+               'Verified at [place] on [date].\n\nSignature: ____________________\n[Full name], Complainant',
+               'INDEX OF ANNEXURES', annexures]
+    return blocks
+
+
+def document_draft(record, options, analysis=None):
     if not isinstance(options, dict):
         raise ValueError('Choose a document format and provide its fields.')
     kind = options.get('kind', 'Legal notice')
@@ -111,6 +153,13 @@ def document_draft(record, options):
     subject = value('subject', '[State the specific matter and relevant reference]', 400)
     action = value('demand', '[Specify the requested action or relief]')
     facts = value('facts', limit=26000)
+    consumer = kind == 'Consumer commission complaint'
+    if consumer and 'facts' not in options:
+        lines = []
+        for event in record.get('events', []):
+            stamp = ' '.join(filter(None, [event.get('date') or event.get('day'), event.get('time')]))
+            lines.append((stamp + ' — ' if stamp else '') + ' '.join(event['description'].split()))
+        facts = '\n'.join(lines)
     if 'facts' not in options and kind == 'Case brief':
         facts = '\n'.join(event['description'] for event in record.get('events', []))
     if facts:
@@ -119,6 +168,11 @@ def document_draft(record, options):
     else:
         facts = '[Add the material facts in sequence. Identify disputed facts and the source of each allegation.]'
     enclosures = value('enclosures', '[List only the documents actually attached, or state None.]', 4000)
+    if consumer:
+        fields = {key: value(key) for key in spec['fields']}
+        blocks = consumer_complaint(fields, sender, recipient, value('subject'), reference, facts,
+                                    action if 'demand' in options else record.get('goal') or action, enclosures, analysis or {})
+        return checked_draft(blocks)
     if not enclosures.startswith('[') and enclosures.casefold() != 'none':
         enclosures = '\n'.join(f'{index}. {item.strip()}' for index, item in enumerate(
             (line for line in enclosures.splitlines() if line.strip()), 1))
@@ -165,6 +219,10 @@ def document_draft(record, options):
     elif kind in NOTICES:
         paragraphs.append('Yours faithfully,')
     paragraphs += ['Place: [place]\nDate: [date of signing]\nSignature: ____________________']
+    return checked_draft(paragraphs)
+
+
+def checked_draft(paragraphs):
     draft = '\n\n'.join(paragraphs)
     if len(draft) > 60000:
         raise ValueError('The draft is too long. Shorten the facts or the attachment descriptions.')

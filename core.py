@@ -961,7 +961,7 @@ def prepare_rehearsal(record, analysis, scenario_index, answer, demo=False, lang
 
 
 def draft(record, analysis, options):
-    return document_draft(record, options)
+    return document_draft(record, options, analysis)
 
 
 def safe_template_parts(template):
@@ -1034,7 +1034,7 @@ def docx_bytes(text, font='Times New Roman', size=12, template=None):
 
     def para(block, index):
         heading = block.startswith('BEFORE ') or ('\n' not in block and block.isupper())
-        centered = index < 2 and heading or block.startswith('BEFORE ') or block == 'VERSUS'
+        centered = index < 2 and heading or block.startswith(('BEFORE ', 'CONSUMER COMPLAINT UNDER')) or block == 'VERSUS'
         alignment = '<w:jc w:val="center"/>' if centered else ''
         keep = '<w:keepNext/>' if heading else ''
         bold = '<w:b/>' if heading else ''

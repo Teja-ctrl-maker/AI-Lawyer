@@ -853,7 +853,7 @@ function updateDraftRecommendation() {
     const suggestion = $('draftRecommendation');
     suggestion.hidden = !analysis || !record;
     if (suggestion.hidden) return;
-    const ids = analysis.laws.map(law => law.source_id);
+    const ids = analysis.laws.filter(law => law.support !== 'unsupported').map(law => law.source_id);
     const facts = [record.summary, analysis.procedure?.details, ...record.events.map(event => event.description)].join(' ');
     let kind = 'Case brief';
     if (analysis.procedure?.stage === 'notice' && /\b(?:legal notice|notice of breach|demand notice|notice to comply)\b/i.test(facts)) {
@@ -866,11 +866,21 @@ function updateDraftRecommendation() {
         kind = 'Written police complaint';
     }
     suggestion.textContent = `Suggested format for review: ${kind}. Choose the document that matches your intended next step.`;
+    if (!$('kind').dataset.manual && $('kind').value !== kind && config.document_formats[kind]) {
+        $('kind').value = kind;
+        renderDraftFields();
+    }
+    const timeline = draftTimeline();
+    if ((!$('facts').value || $('facts').value === previousTimeline) && timeline.length <= 26000) {
+        $('facts').value = timeline;
+        previousTimeline = timeline;
+    }
 }
 
 function renderDraftFields() {
     const spec = config?.document_formats?.[$('kind').value];
     if (!spec) return;
+    $('consumerPreparation').hidden = $('kind').value !== 'Consumer commission complaint';
     $('senderLabel').textContent = spec.parties[0];
     $('recipientLabel').textContent = spec.parties[1];
     $('demandLabel').textContent = spec.action;
@@ -882,17 +892,26 @@ function renderDraftFields() {
     for (const field of $('formatFields').querySelectorAll('textarea')) field.value = current[field.name] ?? '';
 }
 
-$('kind').onchange = renderDraftFields;
-$('copyDraftTimeline').onclick = () => {
-    if (!record) return;
-    const lines = record.events.map(event => {
+let previousTimeline = '';
+$('kind').onchange = () => {
+    $('kind').dataset.manual = 'yes';
+    renderDraftFields();
+};
+function draftTimeline() {
+    return record.events.map(event => {
         const mark = [event.date ? calendarLabel.format(new Date(event.date + 'T00:00:00Z')) : event.day, event.time].filter(Boolean).join(', ');
         return (mark ? mark + ' — ' : '') + event.description.replace(/\s+/g, ' ').trim();
-    });
+    }).join('\n');
+}
+$('copyDraftTimeline').onclick = () => task(async () => {
+    if (!record) return;
+    const timeline = draftTimeline();
     const current = $('facts').value.trim();
-    $('facts').value = [current, lines.join('\n')].filter(Boolean).join('\n').slice(0, 26000);
+    const combined = current.includes(timeline) ? current : [current, timeline].filter(Boolean).join('\n');
+    if (combined.length > 26000) throw new Error('The timeline exceeds the draft limit. Enter the relevant facts manually.');
+    $('facts').value = combined;
     $('facts').focus();
-};
+});
 $('draft').onclick = () => task(async () => {
     rememberDraft();
     const options = Object.fromEntries(draftFields.map(key => [key, $(key).value]));
@@ -909,7 +928,7 @@ $('print').onclick = () => {
     area.replaceChildren(...$('draftText').value.split('\n\n').map((text, index) => {
         const paragraph = document.createElement('p');
         paragraph.textContent = text;
-        const caption = text.startsWith('BEFORE ') || text === 'VERSUS';
+        const caption = text.startsWith('BEFORE ') || text === 'VERSUS' || text.startsWith('CONSUMER COMPLAINT UNDER');
         paragraph.classList.toggle('print-center', caption || index < 2);
         paragraph.classList.toggle('print-heading', caption || (/\p{Lu}/u.test(text) && !text.includes('\n') && text === text.toUpperCase()));
         return paragraph;
@@ -937,6 +956,8 @@ function clearCaseScreen() {
     $('procedureStage').value = 'unknown';
     $('language').value = 'English';
     $('kind').value = 'Case brief';
+    delete $('kind').dataset.manual;
+    previousTimeline = '';
     $('formatFields').replaceChildren();
     renderDraftFields();
     updateProcedureQuestion();

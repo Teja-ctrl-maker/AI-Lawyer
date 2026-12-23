@@ -98,6 +98,23 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(b'A &amp; B &lt;test&gt;',xml)
             self.assertIn(b'Times New Roman',xml)
 
+    def test_consumer_complaint_uses_confirmed_account_and_review(self):
+        record = {'events': [{'date': '2026-03-08', 'time': '09:00', 'description': 'Laptop stopped working.'}],
+                  'goal': 'Refund Rs. 65,000'}
+        options = {'kind': 'Consumer commission complaint', 'enclosures': 'Invoice\nInspection report'}
+        analysis = {'laws': [{'source_id': 'cpa-2-10', 'support': 'conditional'},
+                             {'source_id': 'cpa-2-11', 'support': 'unsupported'}, {'source_id': 'cpa-39'}]}
+        draft = core.draft(record, analysis, options)
+        for expected in ('Section 2(10)', 'Section 39', '2026-03-08 09:00', record['goal'],
+                         'C-2  Inspection report', 'CAUSE OF ACTION AND LIMITATION', 'PRAYER', 'VERIFICATION'):
+            self.assertIn(expected, draft)
+        self.assertNotIn('Section 2(11)', draft)
+        service = core.draft(record, {'laws': [{'source_id': 'cpa-2-11'}]},
+                             dict(options, facts='Repair incomplete', demand='Complete repair'))
+        self.assertIn('Section 2(11)', service)
+        for excluded in ('Section 2(10)', 'Laptop', '65,000'):
+            self.assertNotIn(excluded, service)
+
     def test_draft_formats_keep_route_specific_sections(self):
         examples = {
             'Legal notice': ('GENERAL LEGAL NOTICE', {'response': 'A date to be discussed.'}),
