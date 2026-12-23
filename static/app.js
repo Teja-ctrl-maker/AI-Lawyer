@@ -891,7 +891,8 @@ function updateDraftRecommendation() {
     route.replaceChildren(new Option('Unsure or other proceeding', ''), ...routes.map(name => new Option(name, name)));
     route.value = routes.includes(oldRoute) ? oldRoute : '';
     const formal = eligible.filter(([, spec]) => spec.routes.includes(route.value)).map(([name]) => name);
-    const selected = !changed && picker.dataset.manual ? picker.value : choices[0];
+    const selected = !changed && picker.dataset.manual ? picker.value :
+        formal.length === 1 ? formal[0] : choices[0];
     const group = (label, names) => {
         const el = document.createElement('optgroup');
         el.label = label;
@@ -933,6 +934,9 @@ function renderDraftFields() {
         $('demand').value = previousDemand;
     }
     $('consumerPreparation').hidden = $('kind').value !== 'Consumer commission complaint';
+    $('routeCheckBox').hidden = !spec.check;
+    $('routeCheckText').textContent = spec.check || '';
+    $('routeCheck').checked = false;
     $('senderLabel').textContent = spec.parties[0];
     $('recipientLabel').textContent = spec.parties[1];
     $('demandLabel').textContent = spec.action;
@@ -958,7 +962,9 @@ $('filingRoute').onchange = () => {
     delete $('kind').dataset.manual;
     updateDraftRecommendation();
     const formal = $('kind').querySelector('optgroup[label^="Formal"]');
-    if (formal) {
+    if (formal?.children.length === 1) {
+        $('draftRecommendation').textContent = 'Review the selected pleading and confirm the legal route before drafting.';
+    } else if (formal) {
         $('draftRecommendation').textContent = 'Choose the formal pleading that matches your next action. If unsure, keep the review option.';
     }
     $('kind').focus();
@@ -967,6 +973,9 @@ $('kind').onchange = () => {
     $('kind').dataset.manual = 'yes';
     $('documentOutput').hidden = true;
     renderDraftFields();
+};
+$('routeCheck').onchange = () => {
+    if (!$('routeCheck').checked) $('documentOutput').hidden = true;
 };
 function draftTimeline() {
     return record.events.map(event => {
@@ -987,6 +996,7 @@ $('draft').onclick = () => task(async () => {
     rememberDraft();
     const options = Object.fromEntries(draftFields.map(key => [key, $(key).value]));
     options.route = $('filingRoute').value;
+    if ($('routeCheck').checked) options.checked_route = config.document_formats[options.kind].check;
     for (const field of $('formatFields').querySelectorAll('textarea')) options[field.name] = field.value;
     const result = await request('draft', {options});
     $('draftText').value = result.draft;
@@ -1212,7 +1222,7 @@ document.addEventListener('click', event => {
 const officialSourceHosts = new Set([
     'api.sci.gov.in', 'consumeraffairs.gov.in', 'www.fssai.gov.in',
     'www.indiacode.nic.in', 'indiacode.gov.in', 'www.mha.gov.in', 'www.ncrb.mha.gov.in',
-    'e-jagriti.gov.in', 'foscos.fssai.gov.in', 'aphc.gov.in',
+    'e-jagriti.gov.in', 'foscos.fssai.gov.in', 'aphc.gov.in', 'delhihighcourt.nic.in', 'highcourtchd.gov.in',
 ]);
 function officialLink(value, label) {
     try {

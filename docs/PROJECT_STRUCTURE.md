@@ -50,3 +50,9 @@ In Legal review, confirm the filing stage and update the review. In Drafts, sele
 `specialist_pleadings.py` defines the eligible stages, forums, source links and fields for each formal draft. `legal_documents.py` validates the route and builds the editable text with the confirmed timeline. `core.py` renders the execution particulars as a two-column schedule in the default Word export. Custom Word templates retain their own formatting. The browser print layout uses the same schedule. No order dates, balances, grounds or court findings are inferred.
 
 Run `python -m unittest discover -s tests -p test_specialist_pleadings.py`. Check current registry rules and prepare any supporting affidavit separately before filing.
+
+## Criminal and constitutional drafts
+
+`court_pleadings.py` registers BNSS conviction appeals, suspension pending appeal, two bail applications and three Article 226 writ forms through `specialist_pleadings.py`. The user selects the stage and proceeding, checks the law and forum, and supplies the grounds. The server checks that the route matches the stage and the acknowledgement matches the form. This cannot establish actual legal eligibility. Older CrPC proceedings, acquittal appeals, special statutory procedures and local affidavits are outside these forms.
+
+Use Legal review → choose the latest step → update → Drafts → choose the proceeding. The linked Delhi and Punjab and Haryana High Court guides are examples. Check local rules and protect identities before entering information. Run `python -m unittest discover -s tests -p test_specialist_pleadings.py` for routing, confirmation and Word export tests.

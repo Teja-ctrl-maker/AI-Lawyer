@@ -1,4 +1,5 @@
 """Stage- and forum-specific drafts. The user identifies the proceeding explicitly."""
+from court_pleadings import HEADS, add_court_forms
 CPA = 'https://www.indiacode.nic.in/bitstream/123456789/12808/1/the_consumer_protection_act%2C_2019_no._35_of_2019_date_09.08.2019.pdf'
 CPC = 'https://www.indiacode.nic.in/bitstream/123456789/2191/1/aA1908-05.pdf'
 RULES = 'https://consumeraffairs.gov.in/public/upload/files/Consumer%20Commission%20Rules%20%26%20General%20Rules_1732703661.pdf#page=12'
@@ -20,9 +21,9 @@ QUESTION = {'question': 'Precisely state each substantial question of law, one p
 
 
 def register(name, routes, title, law, fields, help_text, *, source=CPA, guide=None,
-             stages=('decision',), roles=('Applicant', 'Respondent'), target=None):
+             stages=('decision',), roles=('Applicant', 'Respondent'), target=None, check='', family=''):
     SPECIAL[name] = dict(layout='pleading', routes=routes, stages=stages, title=title,
-                         law=law, roles=roles, target=target, source=source, guide=guide,
+                         law=law, roles=roles, target=target, source=source, guide=guide, check=check, family=family,
                          help=help_text, parties=[role + ' • full name, role and service address' for role in roles],
                          action='Precise relief requested in this application or appeal',
                          fields={'forum': 'Filing forum and bench location', **fields})
@@ -99,7 +100,10 @@ register('Interim relief in District Commission', [PENDING], 'APPLICATION FOR IN
          stages=('reported', 'notice', 'hearing'))
 
 
+add_court_forms(register)
+
 HEADINGS = {
+    **HEADS,
     'order': 'Order or decree and copy particulars', 'operative': 'Operative directions',
     'timing': 'Limitation', 'deposit': 'Statutory deposit', 'original': 'Original proceedings',
     'valuation': 'Jurisdiction, valuation and court fee', 'security': 'Deposit and security',
@@ -115,6 +119,8 @@ def pleading(spec, procedure, value, facts, latest):
     route = value('route')
     if procedure.get('stage') not in spec['stages'] or route not in spec['routes']:
         raise ValueError('Confirm the filing stage and the correct forum or order type before drafting.')
+    if spec['check'] and value('checked_route') != spec['check']:
+        raise ValueError('Check the legal route with counsel and confirm it before preparing this draft.')
     if 'question' in spec['fields'] and not value('question'):
         raise ValueError('Identify a substantial question of law with counsel before preparing this second appeal.')
     forum = value('forum', '[bench and location]')
@@ -128,7 +134,12 @@ def pleading(spec, procedure, value, facts, latest):
               spec['title'], spec['law']]
     if value('subject'):
         blocks.append(value('subject'))
-    blocks.extend(['THE ' + roles[0].upper() + ' RESPECTFULLY SUBMITS', 'RELEVANT FACTS', facts])
+    if spec['family']:
+        blocks.extend(['SYNOPSIS', value('synopsis', '[Summarise the matter and relief sought]')])
+        if 'custody' in spec['fields']:
+            blocks.append('Custody and bail status: ' + value('custody', '[Confirm dates and status]'))
+    blocks.extend(['THE ' + roles[0].upper() + ' RESPECTFULLY SUBMITS',
+                   'LIST OF DATES AND MATERIAL FACTS' if spec['family'] else 'RELEVANT FACTS', facts])
     if latest:
         blocks.extend(['PROCEDURAL HISTORY', latest])
     execution = spec['title'] == 'APPLICATION FOR EXECUTION'
@@ -136,13 +147,14 @@ def pleading(spec, procedure, value, facts, latest):
         blocks.extend(['PARTICULARS OF EXECUTION', 'Case reference | ' + value('reference', '[Original case number]'),
                        'Parties | ' + value('sender', '[Applicant]') + ' versus ' + value('recipient', '[Respondent]')])
     for key, label in spec['fields'].items():
-        if key == 'forum':
+        if key in ('forum', 'synopsis', 'custody'):
             continue
         content = value(key, '[' + label + ']')
         if execution:
             blocks.append(label + ' | ' + content)
         elif key in ('grounds', 'question'):
-            blocks.append('GROUNDS OF APPEAL' if key == 'grounds' else 'SUBSTANTIAL QUESTIONS OF LAW')
+            blocks.append('GROUNDS' if spec['family'] else
+                          'GROUNDS OF APPEAL' if key == 'grounds' else 'SUBSTANTIAL QUESTIONS OF LAW')
             blocks.extend(f'{i}. {line}' for i, line in enumerate(
                 (s.strip() for s in content.splitlines() if s.strip()), 1))
         else:
