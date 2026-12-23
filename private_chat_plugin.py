@@ -35,9 +35,10 @@ EVENT = {
 RECORD = {
     'type': 'object',
     'properties': {**{key: {'type': 'string'} for key in ('summary', 'goal', 'location')},
+                   'next_step': {'type': 'string', 'maxLength': 600, 'description': RECORD_FORMAT['next_step']},
                    **{key: STRINGS for key in ('evidence', 'questions', 'contradictions')},
                    'events': {'type': 'array', 'items': EVENT}},
-    'required': list(RECORD_FORMAT), 'additionalProperties': False,
+    'required': [key for key in RECORD_FORMAT if key != 'next_step'], 'additionalProperties': False,
 }
 TOOLS = [
     {'name': 'read_shared_case', 'title': 'Read shared Case Companion story',

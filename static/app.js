@@ -256,8 +256,9 @@ function reviewChangeLines(changes) {
 
 function renderRecord() {
     const facts = [
-        '<p>' + esc(record.summary) + '</p>',
-        '<p><strong>Desired outcome:</strong> ' + esc(record.goal) + '</p>',
+        '<h3>What you want</h3><p>' + esc(record.goal) + '</p>',
+        '<h3>What happened</h3><p>' + esc(record.summary) + '</p>',
+        record.next_step ? '<div class="scope"><h3>Suggested next step</h3><p>' + esc(record.next_step) + '</p></div>' : '',
         '<p><strong>Location:</strong> ' + esc(record.location) + '</p>',
         record.context?.length ? '<h3>Background</h3>' + list(record.context) : '',
         record.asked?.length ? '<h3>Your questions</h3>' + list(record.asked) : '',
@@ -1168,7 +1169,9 @@ function recordText(caseRecord) {
         const time = [event.date || event.day, event.time].filter(Boolean).join(', ');
         return [time, event.description, event.basis].filter(Boolean).join(' · ');
     });
-    return [caseRecord.summary, 'Desired outcome: ' + caseRecord.goal, 'Location: ' + caseRecord.location,
+    return ['What you want\n' + caseRecord.goal, caseRecord.summary,
+        ...(caseRecord.next_step ? ['Suggested next step\n' + caseRecord.next_step] : []),
+        'Location: ' + caseRecord.location,
         'Timeline\n' + events.join('\n'),
         ...['context', 'asked', 'evidence', 'questions', 'contradictions'].filter(key => caseRecord[key]?.length)
             .map(key => key[0].toUpperCase() + key.slice(1) + '\n' + caseRecord[key].join('\n'))].join('\n\n');

@@ -341,6 +341,8 @@ def validate_record(record):
     if not isinstance(record, dict):
         raise ValueError('Expected a structured case object.')
     out = {key: textfield(record.get(key), key) for key in ('summary', 'goal', 'location')}
+    if 'next_step' in record:
+        out['next_step'] = textfield(record['next_step'], 'next_step', 600)
     for key in ('questions', 'contradictions'):
         out[key] = strings(record.get(key), key)
     evidence = record.get('evidence')
@@ -492,7 +494,7 @@ def offline_intake(story, evidence, previous_record=None):
                    'Check the placement of statements with missing dates or times.')
     if previous_record:
         return validate_record({
-            **previous_record,
+            **{k: v for k, v in previous_record.items() if k != 'next_step'},
             'events': previous_record['events'] + events,
             'goal': ' '.join(notes['goals']) or previous_record['goal'],
             'location': ' '.join(notes['locations']) or previous_record['location'],

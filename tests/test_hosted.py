@@ -151,7 +151,10 @@ class HostedDemoTests(unittest.TestCase):
         rpc('initialize', {}, headers={}, expected=401)
         tools = rpc('tools/list', {})['tools']
         self.assertEqual([tool['name'] for tool in tools], ['read_shared_case', 'submit_timeline_draft'])
-        self.assertEqual(rpc('initialize', {'protocolVersion': '2025-11-25'})['protocolVersion'], '2025-11-25')
+        init = rpc('initialize', {'protocolVersion': '2025-11-25'})
+        self.assertEqual(init['protocolVersion'], '2025-11-25')
+        self.assertIn('Group related steps', init['instructions'])
+        self.assertIn('timing or delay is disputed', init['instructions'])
         read = {'name': 'read_shared_case'}
         rpc('tools/call', read, headers={}, expected=401)
         self.assertTrue(rpc('tools/call', read)['isError'])
@@ -167,11 +170,13 @@ class HostedDemoTests(unittest.TestCase):
             post('chat-handoff/plugin-share', other | {'story': 'Different case.'}, expected=409)
             case = json.loads(rpc('tools/call', read)['content'][0]['text'])
             self.assertEqual(case['case_input']['story'], story)
+            self.assertIn('related steps', case['record_format']['events'][0]['description'])
             post('chat-handoff/read', owner | {'code': case['case_ref']}, expected=404)
             self.assertEqual(post('chat-handoff/plugin-status', owner)['status'], 'pending')
             # Simulate the MCP client's answer independently of website extraction.
             record = {
                 'summary': 'The kettle stopped working two days after purchase.',
+                'next_step': 'Check the order receipt for the seller name so you can identify who supplied the kettle.',
                 'location': 'Unknown', 'goal': 'Please confirm the remedy you want.',
                 'events': [
                     {'date': '2026-03-06', 'description': 'I bought the kettle.', 'basis': 'Reported account'},
@@ -189,6 +194,9 @@ class HostedDemoTests(unittest.TestCase):
             post('chat-handoff/receive', other, expected=404)
             post('chat-handoff/receive', owner, headers={}, expected=403)
             draft = post('chat-handoff/receive', owner)
+            self.assertEqual(draft['record']['next_step'], record['next_step'])
+            updated = core.offline_intake('I found the receipt.', '', draft['record'])
+            self.assertNotIn('next_step', updated)
             self.assertEqual([event['date'] for event in draft['record']['events']], ['2026-03-06', '2026-03-08'])
             self.assertEqual(post('chat-handoff/plugin-status', owner)['status'], 'closed')
             received = owner | {'id': draft['id']}
