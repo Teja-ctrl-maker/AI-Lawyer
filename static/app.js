@@ -146,10 +146,17 @@ async function task(action) {
         }
     }
 }
+$('sessionToggle').onclick = () => {
+    const toggle = $('sessionToggle');
+    toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+};
+
 function show(stage) {
+    $('sessionToggle').setAttribute('aria-expanded', 'false');
     document.querySelectorAll('.stage').forEach((section, index) => section.hidden = index !== stage);
     document.querySelectorAll('.step').forEach((button, index) => {
         button.classList.toggle('active', index === stage);
+        button.classList.toggle('visited', index < stage);
         if (index === stage) button.setAttribute('aria-current', 'step');
         else button.removeAttribute('aria-current');
     });
@@ -265,13 +272,14 @@ function checklistHTML(rows) {
 
 function renderRecord() {
     const facts = [
-        '<h3>What you want</h3><p>' + esc(record.goal) + '</p>',
+        '<div class="case-purpose"><svg class="icon" aria-hidden="true"><use href="#write"/></svg><div><h3>What you want</h3><p>' + esc(record.goal) + '</p></div></div>',
         '<h3>What happened</h3><p>' + esc(record.summary) + '</p>',
         record.next_step ? '<div class="scope"><h3>Suggested next step</h3><p>' + esc(record.next_step) + '</p></div>' : '',
         '<p><strong>Location:</strong> ' + esc(record.location) + '</p>',
         record.context?.length ? '<h3>Background</h3>' + list(record.context) : '',
         record.asked?.length ? '<h3>Your questions</h3>' + list(record.asked) : '',
-        '<h3>Timeline</h3>' + renderTimeline(record.events),
+        '<h3 class="timeline-title">Timeline <span class="pill">' + record.events.length +
+            (record.events.length === 1 ? ' event' : ' events') + '</span></h3>' + renderTimeline(record.events),
         checklistHTML(insights?.document_checklist),
     ];
     if (!insights?.follow_up && record.questions.length && !insights?.seen_questions?.length) {
@@ -376,7 +384,7 @@ function consumerCaseCard(plan) {
         const notes = issue.notes.map(i => `N${i} · ${record.evidence[i - 1]}`);
         const pages = issue.pages.map(page => `${page.ref} · ${page.label} · ${page.excerpt}`);
         return `<details class="case-issue">
-            <summary>${esc(issue.title)} <span>${esc(issue.status)}</span></summary>
+            <summary>${esc(issue.title)} <span class="${issue.status === 'Evidence gap' || issue.conflicts.length ? 'needs-check' : 'reported'}">${esc(issue.status)}</span></summary>
             <p><strong>${esc(issue.question)}</strong></p>
             ${facts.length ? list(facts) : issue.contextual ? '' : '<p>Transaction details still needed.</p>'}
             ${issue.contextual ? '<h4>Reported background</h4>' + list(record.context || []) : ''}
@@ -1004,9 +1012,8 @@ fetch('/api/config').then(r=>r.json()).then(c=>{
     $('accountForm').hidden = c.accounts === false;
     $('demoInstructions').hidden = c.accounts !== false;
     if (c.accounts === false) {
-        $('startGuest').className = 'primary';
         $('consent').closest('label').hidden = !c.live;
-        $('guestTitle').textContent = 'Case Companion reviewer demo';
+        $('guestGate').classList.add('guest-only');
     }
     $('consent').disabled=!c.live;
     $('modeHelp').textContent = c.timeline_ai

@@ -1,20 +1,64 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Case Companion · AI Lawyer</title><link rel="stylesheet" href="/style.css?v=consumer-map"></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Case Companion · AI Lawyer</title><link rel="stylesheet" href="/style.css?v=courtyard"></head>
 <body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
+<defs>
+<symbol id="scale" viewBox="0 0 24 24"><path d="M12 3v17M6 21h12M3 7l9-2 9 2M5 7l-4 8h8L5 7zm14 0-4 8h8l-4-8zM1 15q4 6 8 0m6 0q4 6 8 0"/></symbol>
+<symbol id="write" viewBox="0 0 24 24"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M9 15l1-4L19 2l3 3-9 9-4 1zM16 5l3 3"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></symbol>
+<symbol id="talk" viewBox="0 0 24 24"><path d="M5 16l-3 3V6q0-3 3-3h10q3 0 3 3v3M7 8h6m-6 4h2m4-1h7q2 0 2 2v9l-3-3h-6q-2 0-2-2v-4q0-2 2-2z"/></symbol>
+<symbol id="paper" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5v6h5M9 12h6m-6 4h6"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 2l9 4q0 12-9 16Q3 18 3 6l9-4zM8 12l3 3 5-6"/></symbol>
+<symbol id="court" viewBox="0 0 620 460">
+<defs>
+<linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#f4c478"/><stop offset="1" stop-color="#f7d8bf"/></linearGradient>
+<pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 5L5 0" stroke="#803f48" opacity=".34"/></pattern>
+<pattern id="windows" width="22" height="28" patternUnits="userSpaceOnUse"><rect width="22" height="28" fill="#f6daba"/><path d="M5 27V9a6 6 0 0 1 12 0v18" fill="#744054"/><path d="M8 27V10q0-6 6-6" fill="none" stroke="#ad7265" stroke-width="2"/></pattern>
+<g id="pillar" stroke="#683048" stroke-width="1.6" fill="#fce8c8"><path d="M0 0h23v6H0zM3 6h17l1 83H2zM0 89h23v6H0z"/><path d="M14 7h5l1 81h-6" fill="#d09677" stroke="none"/><path d="M6 10v75m4-75v75" opacity=".45"/></g>
+<g id="tree"><path d="M0 0q-4-40-12-54M0-14l15-36" stroke="#523046" stroke-width="5" fill="none"/><path d="M-7-22C-30-16-43-34-33-49Q-47-72-21-78C-21-106 15-114 19-80Q40-77 32-56C54-36 25-15 13-21Q4-14-7-22" fill="currentColor"/><path d="M0-7L-3-78M-2-35l-17-22m17 10 17-21M-3-58l-10-15" fill="none" stroke="#fbddb1" opacity=".6" stroke-width="1.6"/></g>
+<g id="wing" stroke="#693249" stroke-width="1.8"><path d="M70 294h163v98H70z" fill="#cd866b"/><path d="M78 308h145v65H78z" fill="url(#windows)"/><path d="M65 292h165v8H65zM69 335h164v6H69zM68 367h160v9H68z" fill="#fbe3c2"/><path d="M102 292v-34h52v34" fill="url(#windows)"/><path d="M96 255h64v6H96zM102 254q3-17 26-26 23 9 26 26z" fill="#bc6861"/><path d="M128 228v-13M60 389h170"/></g>
+</defs>
+<circle cx="310" cy="244" r="195" fill="url(#dawn)"/>
+<g fill="none" stroke="#c78a57" opacity=".65"><circle cx="310" cy="244" r="211" stroke-dasharray="2 6"/><path d="M62 187h135M28 195h83m330-22h126m-51 8h77M80 230h81m307-19h90"/></g>
+<g fill="none" stroke="#663349" stroke-width="2" stroke-linecap="round"><path d="M113 134q12-2 17 7 3-10 15-13m12-22q8 0 12 5 2-7 10-8m285 26q9-2 15 6 1-8 12-12m-58-18q6-1 10 4 2-6 9-8"/></g>
+<use href="#wing"/><use href="#wing" transform="translate(620) scale(-1 1)"/>
+<g stroke="#602943" stroke-width="2" stroke-linejoin="round">
+<path d="M310 120V52" fill="none"/><path d="M310 53q17-6 38 1v20q-19-6-38 0" fill="#9b4554"/>
+<path d="M291 115v-10l19-11 19 11v10" fill="#fce1b4"/>
+<path d="M211 205a99 94 0 0 1 198 0" fill="#f3cda1"/>
+<path d="M310 111q57 19 53 94h46a99 94 0 0 0-99-94" fill="#d99771"/>
+<path d="M310 111q80 19 76 94h23a99 94 0 0 0-99-94" fill="url(#hatch)"/>
+<path d="M310 111q-58 14-61 94m61-94q-30 14-30 94m30-94v94m0-94q30 14 30 94m-30-94q58 14 61 94" fill="none" stroke="#b16f54" stroke-width="1.4"/>
+<path d="M204 201h212v8H204zM211 209h198v10H211z" fill="#ba675b"/>
+<path d="M220 219h180v36H220z" fill="url(#windows)"/>
+<path d="M198 250h224v11H198zM178 261h264v12H178z" fill="#f4ce9d"/>
+<path d="M189 273h242v114H189z" fill="#6b334b"/>
+<path d="M190 274h240v18H190z" fill="#b36059"/>
+<path d="M285 385v-49a25 25 0 0 1 50 0v49" fill="#39263a"/>
+<path d="M180 381h260v8H180zM169 389h282v8H169zM154 397h312v8H154zM139 405h342v8H139z" fill="#f2caa2"/>
+</g>
+<use href="#pillar" x="192" y="287"/><use href="#pillar" x="226" y="287"/><use href="#pillar" x="260" y="287"/><use href="#pillar" x="337" y="287"/><use href="#pillar" x="371" y="287"/><use href="#pillar" x="405" y="287"/>
+<g color="#a45255"><use href="#tree" transform="translate(48 397) scale(.85)"/><use href="#tree" transform="translate(533 401) scale(1.15)"/></g>
+<g color="#60304a"><use href="#tree" transform="translate(94 405) scale(1.3)"/><use href="#tree" transform="translate(575 406) scale(.9)"/></g>
+<path fill="#512a41" d="M12 412q7-30 33-21 18-27 47-4 27-18 39 3 26-5 33 22zm438 0q13-30 47-23 25-30 48-1 39-20 61 24z"/>
+<path d="M10 413h600m-499 9h395m-297 9h200" stroke="#71384a" stroke-width="2" stroke-linecap="round"/>
+</symbol></defs></svg>
+
 <aside class="sidebar">
-  <a class="brand" href="/" aria-label="Case Companion home"><span class="brand-mark" aria-hidden="true">§</span><span>Case Companion</span></a>
+  <a class="brand" href="/" aria-label="Case Companion home"><span class="brand-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#scale"/></svg></span><span>Case Companion</span></a>
   <nav aria-label="Case stages">
-    <button class="step active" data-stage="0" aria-current="step"><b>01</b><span>Your account</span></button>
-    <button class="step" data-stage="1" disabled><b>02</b><span>Legal review</span></button>
-    <button class="step" data-stage="2" disabled><b>03</b><span>What-if practice</span></button>
-    <button class="step" data-stage="3" disabled><b>04</b><span>Drafts</span></button>
+    <button class="step active" data-stage="0" aria-current="step"><svg class="icon" aria-hidden="true"><use href="#write"/></svg><span>Your story</span></button>
+    <button class="step" data-stage="1" disabled><svg class="icon" aria-hidden="true"><use href="#book"/></svg><span>Legal review</span></button>
+    <button class="step" data-stage="2" disabled><svg class="icon" aria-hidden="true"><use href="#talk"/></svg><span>What-if practice</span></button>
+    <button class="step" data-stage="3" disabled><svg class="icon" aria-hidden="true"><use href="#paper"/></svg><span>Drafts</span></button>
   </nav>
-  <div class="side-bottom"><span class="dot" aria-hidden="true"></span> Indian law · Local workspace</div>
+  <div class="side-bottom"><span class="dot" aria-hidden="true"></span> Indian law workspace</div>
 </aside>
 <main>
 <header class="topbar">
   <div class="workspace-label"><span class="pill" id="accountName" hidden></span><span class="pill" id="mode">Guest</span></div>
-  <div class="session-actions">
+  <button type="button" class="quiet" id="sessionToggle" aria-controls="sessionActions" aria-expanded="false">Workspace tools ▾</button>
+  <div class="session-actions" id="sessionActions">
     <button id="openLegalLibrary" class="quiet" type="button">Legal library</button>
     <button id="openBackup" class="quiet">Download chat</button>
     <button id="openImport" class="quiet">Import chat</button>
@@ -24,12 +68,11 @@
 </header>
 <div id="notice" role="status" aria-live="polite"></div>
 <section id="stage0" class="stage">
-<div class="stage-heading"><h1>Your account</h1><p class="lead">Describe what happened. We’ll organise it into a timeline for you to review.</p></div>
+<div class="stage-heading"><div><div class="eyebrow">Step 01 of 04</div><h1>Tell your story</h1><p class="lead">Write in any order. We’ll help you put the events in sequence.</p></div><svg class="court-art" viewBox="0 0 620 460" aria-hidden="true"><use href="#court"/></svg></div>
 <article class="card intake-card">
   <div class="card-heading"><label for="story">What happened?</label><button id="sample" class="quiet">Try a sample ↗</button></div>
-  <textarea autocomplete="off" id="story" rows="7" placeholder="Tell the story in your own words. Include dates or times if you remember them."></textarea>
-  <p class="fine">Leave out personal identifiers. For sexual offences or child safety, a brief, non-graphic account is enough to start.</p>
-  <p class="fine">No documents are needed to start. Keep originals private. We’ll show you which details to check after we organise your story.</p>
+  <textarea autocomplete="off" id="story" rows="6" placeholder="Start with what happened, who was involved and what you’d like to resolve. Include dates or times if you remember them."></textarea>
+  <div class="privacy-line"><svg class="icon" aria-hidden="true"><use href="#shield"/></svg><span>Leave out personal identifiers and keep original documents private. A brief, non-graphic account is enough.</span></div>
 <div class="intake-options">
   <div><label for="language">Response language</label><select id="language"><option>English</option><option>Hindi</option><option>Hinglish</option></select></div>
   <div><label class="check live-choice"><input type="checkbox" id="consent"><span><strong>Use live AI</strong><span class="fine">Send your story and practice answers to the model provider.</span></span></label></div>
@@ -56,7 +99,7 @@
   <div id="factMapContent"></div>
 </details><details id="historyPanel" hidden><summary>Case conversation</summary><div id="chatHistory"></div></details><label for="clarification">Anything to correct or add?</label><textarea autocomplete="off" id="clarification" rows="3" placeholder="For example: The call was around 4 pm that same day, after I paid."></textarea><button id="clarify" class="secondary">Update my case summary</button><details><summary>Advanced case editor</summary><p class="fine">You can give timing corrections in your own words above. Editing the sample here turns it into your own case.</p><textarea autocomplete="off" id="recordEditor" rows="16" spellcheck="false" aria-label="Structured case JSON"></textarea></details><label class="check"><input id="confirmed" type="checkbox"> I have checked the timeline and unresolved details.</label><button id="confirm" class="primary">Confirm timeline and open legal review →</button></div></section>
 <section id="stage1" class="stage" hidden>
-<div class="stage-heading"><h1>Legal review</h1><p class="lead">See which Indian laws may apply. Open a numbered citation to read the source.</p></div>
+<div class="stage-heading"><div><div class="eyebrow">Step 02 of 04</div><h1>Legal review</h1><p class="lead">See which Indian laws may apply. Open a numbered citation to read the source.</p></div></div>
 <p class="fine">Case Companion displays provisions and court decisions from its reviewed Indian source library. If the library cannot answer a question, verify the current law with a qualified Indian lawyer.</p>
 <form id="legalQuestionForm" class="card">
   <label for="legalQuestion">Ask about the law</label>
@@ -89,7 +132,7 @@
 <section id="evidencePlan" class="card evidence-plan" aria-label="Evidence collection guidance" hidden></section>
 <button id="toScenarios" class="primary" hidden>Practise a scenario →</button></section>
 <section id="stage2" class="stage" hidden>
-<div class="stage-heading"><h1>What-if practice</h1><p class="lead">Try answering a hypothetical question about your case.</p></div>
+<div class="stage-heading"><div><div class="eyebrow">Step 03 of 04</div><h1>What-if practice</h1><p class="lead">Try answering a hypothetical question about your case.</p></div></div>
 <div id="scenarioContent"></div>
 <form id="practiceForm" class="card" hidden>
   <h2>Try your answer</h2>
@@ -101,7 +144,7 @@
   <div id="practiceFeedback" aria-live="polite"></div>
 </form><button id="toDocuments" class="primary">Prepare a document →</button></section>
 <section id="stage3" class="stage" hidden>
-<div class="stage-heading"><h1>Drafts</h1><p class="lead">Prepare an editable document from your confirmed account. Review it before use.</p></div>
+<div class="stage-heading"><div><div class="eyebrow">Step 04 of 04</div><h1>Drafts</h1><p class="lead">Prepare an editable document from your confirmed account. Review it before use.</p></div></div>
 <article class="card">
   <div class="form-grid">
     <div><label for="kind">Document type</label><select id="kind"><option>Case brief</option></select></div>
@@ -130,9 +173,13 @@
 </article></section>
 <footer>Legal information and draft assistance. Consult an advocate for urgent matters or formal filings.</footer></main>
 <dialog id="guestGate" aria-labelledby="guestTitle">
-  <span class="brand-mark" aria-hidden="true">§</span>
-  <h2 id="guestTitle">Welcome to Case Companion</h2>
-  <p id="demoInstructions" class="fine" hidden>Reviewer demo. Use the sample or another fictional case. Choose <strong>Try a sample</strong> to follow a consumer complaint through to Word export.</p>
+<div class="welcome">
+  <div class="welcome-bar"><div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#scale"/></svg></span>Case Companion</div><span class="jurisdiction">Indian law</span></div>
+  <div class="welcome-hero">
+  <div class="welcome-copy">
+  <div class="eyebrow">Your legal workspace</div>
+  <h2 id="guestTitle">Make sense of<br><em>your case.</em></h2>
+  <p id="demoInstructions" hidden>Turn your story into a clear timeline, explore relevant Indian laws and prepare a draft you can review.</p>
   <form id="accountForm" method="post" action="/api/login" hidden>
     <label for="username">Username</label>
     <input id="username" name="username" type="text" autocomplete="username" maxlength="32" required>
@@ -145,10 +192,14 @@
     </div>
   </form>
   <div class="guest-option">
-    <button id="startGuest" type="button" class="quiet">Continue as guest →</button>
-    <p class="fine">Your recent chats won’t be saved. Download an encrypted chat file if you want to resume later.</p>
+    <button id="startGuest" type="button" class="primary">Continue as guest →</button>
+    <div class="privacy-line"><svg class="icon" aria-hidden="true"><use href="#shield"/></svg><span>Guest chats aren’t saved. Download an encrypted copy to resume later.</span></div>
   </div>
   <p id="guestStatus" role="status"></p>
+  </div><svg class="court-art" viewBox="0 0 620 460" aria-hidden="true"><use href="#court"/></svg></div>
+  <ol class="journey"><li><svg class="icon" aria-hidden="true"><use href="#write"/></svg><div><strong>Your story</strong><span>Put events in order</span></div></li><li><svg class="icon" aria-hidden="true"><use href="#book"/></svg><div><strong>Legal review</strong><span>Check the relevant laws</span></div></li><li><svg class="icon" aria-hidden="true"><use href="#talk"/></svg><div><strong>What-if practice</strong><span>Explore possible responses</span></div></li><li><svg class="icon" aria-hidden="true"><use href="#paper"/></svg><div><strong>Drafts</strong><span>Prepare editable documents</span></div></li></ol>
+  <div class="welcome-foot">For legal information and preparation. Consult an advocate for advice on your case.</div>
+</div>
 </dialog>
 <dialog id="caseFileDialog" aria-labelledby="caseFileTitle">
   <form id="caseFileForm">
@@ -193,4 +244,4 @@
   <p><a id="legalSourcePage" hidden target="_blank" rel="noopener noreferrer">Open page in original official PDF ↗</a></p>
   <pre id="legalEntryText" class="source-text" hidden></pre>
 </dialog>
-<div id="printArea"></div><script src="/app.js?v=single-organiser"></script></body></html>
+<div id="printArea"></div><script src="/app.js?v=courtyard"></script></body></html>
