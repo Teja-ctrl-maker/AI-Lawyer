@@ -11,6 +11,7 @@
 | `static/` | Browser interface, styles and calls to the case API. |
 | `research.py`, `pdf_worker.py`, `data/` | Reviewed legal sources, evidence passages and PDF extraction. |
 | `data/consumer.pdf`, `data/consumer_act.json`, `scripts/index_consumer_act.py` | Official Gazette PDF, searchable index of sections 1–107, and the script that rebuilds the index. The guest website loads it from `/api/legal/consumer-protection-act`. |
+| `data/food.pdf`, `data/food_safety_act.json`, `scripts/index_food_safety_act.py` | Official FSSAI PDF, searchable index of sections 1–101 and both schedules, and the script that rebuilds the index. The guest website loads it from `/api/legal/food-safety-and-standards-act`. |
 | `case_intelligence.py`, `evidence_plan.py`, `court_guidance.py`, `legal_documents.py` | Follow-up questions, evidence planning, court comparisons and draft templates. |
 | `tests/`, `submission/` | Automated checks and archived assignment outputs. |
 
@@ -19,3 +20,5 @@ Run `python server.py` for local development. The website turns an account into 
 The timeline builder checks stated dates and times before presenting a draft. The documents in `submission/` record the assignment evaluation using fictional cases.
 
 Run `python scripts/index_consumer_act.py` with PyMuPDF installed to rebuild the Consumer Protection Act index. The script checks the Gazette PDF hash. The index contains the Act as published on 9 August 2019 and links back to its source pages. The browser searches the index for exact section numbers and keywords. The reviewed source catalogue supplies case-specific recommendations.
+
+Run `python scripts/index_food_safety_act.py` with PyMuPDF installed to rebuild the Food Safety and Standards Act index. The script checks the official FSSAI PDF hash and applies the verified Jan Vishwas amendments in sections 59, 61 and 63. These entries link to both the amending Act and its commencement notification. The Legal library opens either index and searches its sections and schedules.

@@ -9,54 +9,89 @@ let idleTimer;
 let lockedButtons = [];
 let pluginRun = null;
 let pluginTimer;
-let consumerAct = null;
+const legalActs = new Map();
+let legalLibraryEntries = [];
 
-function showConsumerActSection() {
-    const number = Number($('consumerActSections').value);
-    const section = consumerAct.sections.find(entry => entry.number === number);
-    $('consumerActSectionTitle').textContent = section ? `Section ${section.number}. ${section.heading}` : '';
-    $('consumerActText').textContent = section?.text ?? '';
-    $('consumerActText').hidden = !section;
-    $('consumerActPage').hidden = !section;
-    if (section) $('consumerActPage').href = `${consumerAct.source}#page=${section.page}`;
+function showLegalEntry() {
+    const entry = legalLibraryEntries.find(item => item.id === $('legalEntries').value);
+    $('legalEntryTitle').textContent = entry?.label ?? '';
+    $('legalEntryText').textContent = entry?.text ?? '';
+    $('legalEntryText').hidden = !entry;
+    $('legalSourcePage').hidden = !entry;
+    const amendment = entry?.amendment;
+    $('legalAmendment').hidden = !amendment;
+    if (entry) $('legalSourcePage').href = entry.url;
+    if (amendment) {
+        $('legalAmendmentDate').textContent = `Text as amended from ${amendment.effective_from}. `;
+        $('legalAmendmentSource').href = amendment.source;
+        $('legalCommencement').href = amendment.commencement;
+    }
 }
 
-function filterConsumerAct() {
-    if (!consumerAct) return;
-    const query = $('consumerActQuery').value.trim().toLowerCase();
-    const number = /^(?:section\s+|§\s*)?(\d+)(?:\s*\(.*\))?$/u.exec(query);
+function filterLegalEntries() {
+    const query = $('legalQuery').value.trim().toLowerCase();
+    const section = /^(?:section\s+|§\s*)?(\d+)(?:\s*\(.*\))?$/u.exec(query);
+    const schedule = /^schedule\s+(1|2|i|ii)$/i.exec(query);
     const terms = query.split(/\s+/);
-    const matches = consumerAct.sections.filter(section => {
-        if (number) return section.number === Number(number[1]);
-        const searchable = `${section.heading} ${section.text}`.toLowerCase();
+    const matches = legalLibraryEntries.filter(entry => {
+        if (section) return entry.id === `section-${Number(section[1])}`;
+        if (schedule) return entry.id === `schedule-${['1', 'i'].includes(schedule[1]) ? 1 : 2}`;
+        const searchable = `${entry.label} ${entry.text}`.toLowerCase().replace(/\s+/g, ' ');
         return terms.every(term => searchable.includes(term));
     });
-    const select = $('consumerActSections');
-    select.replaceChildren(...matches.map(section => new Option(
-        `${section.number}. ${section.heading}`, section.number)));
+    const select = $('legalEntries');
+    select.replaceChildren(...matches.map(entry => new Option(entry.label, entry.id)));
     select.disabled = !matches.length;
-    $('consumerActStatus').textContent = matches.length
-        ? `${matches.length} of ${consumerAct.sections.length} sections`
-        : 'No matching sections. Try a different keyword or section number.';
-    showConsumerActSection();
+    $('legalSearchStatus').textContent = matches.length
+        ? `${matches.length} of ${legalLibraryEntries.length} entries`
+        : 'No matching sections or schedules.';
+    showLegalEntry();
 }
 
-$('consumerActSections').addEventListener('change', showConsumerActSection);
-$('consumerActQuery').addEventListener('input', filterConsumerAct);
-$('openConsumerAct').addEventListener('click', async () => {
-    $('consumerActDialog').showModal();
-    if (!consumerAct) {
-        $('consumerActStatus').textContent = 'Loading sections…';
-        try {
-            const response = await fetch('/api/legal/consumer-protection-act');
-            if (!response.ok) throw new Error('Consumer Protection Act unavailable');
-            consumerAct = await response.json();
-        } catch {
-            $('consumerActStatus').textContent = 'The library could not load. Use the India Code link below.';
-            return;
+async function loadLegalAct() {
+    const select = $('legalAct');
+    const id = select.value;
+    $('legalIndiaCode').href = select.selectedOptions[0].dataset.indiaCode;
+    legalLibraryEntries = [];
+    $('legalEntries').replaceChildren();
+    $('legalEntries').disabled = true;
+    $('legalQuery').disabled = true;
+    $('legalEdition').textContent = '';
+    $('legalSearchStatus').textContent = 'Loading the Act…';
+    showLegalEntry();
+    try {
+        if (!legalActs.has(id)) {
+            const response = await fetch('/api/legal/' + id);
+            if (!response.ok) throw new Error('Act unavailable');
+            legalActs.set(id, await response.json());
+        }
+        if (select.value !== id) return;
+        const act = legalActs.get(id);
+        $('legalEdition').textContent = act.edition;
+        legalLibraryEntries = [
+            ...act.sections.map(entry => ({...entry, id: `section-${entry.number}`,
+                label: `Section ${entry.number}. ${entry.heading}`, url: `${act.source}#page=${entry.page}`})),
+            ...(act.schedules ?? []).map(entry => ({...entry, id: `schedule-${entry.number}`,
+                label: entry.heading, url: `${act.source}#page=${entry.page}`})),
+        ];
+        $('legalQuery').disabled = false;
+        filterLegalEntries();
+    } catch {
+        if (select.value === id) {
+            $('legalSearchStatus').textContent = 'The Act could not load. You can open it on India Code.';
         }
     }
-    filterConsumerAct();
+}
+
+$('legalEntries').addEventListener('change', showLegalEntry);
+$('legalQuery').addEventListener('input', filterLegalEntries);
+$('legalAct').addEventListener('change', () => {
+    $('legalQuery').value = '';
+    loadLegalAct();
+});
+$('openLegalLibrary').addEventListener('click', () => {
+    $('legalLibraryDialog').showModal();
+    loadLegalAct();
 });
 
 async function api(path, data = {}) {

@@ -39,6 +39,10 @@ GUEST_IDLE_SECONDS = 30 * 60
 MAX_REQUEST_BYTES = 3_000_000
 PORT = int(os.getenv('PORT','8765'))
 STATIC = Path(__file__).parent / 'static'
+LEGAL_INDEXES = {
+    '/api/legal/consumer-protection-act': 'consumer_act.json',
+    '/api/legal/food-safety-and-standards-act': 'food_safety_act.json',
+}
 
 
 def drop_guest(guest):
@@ -238,8 +242,8 @@ class Handler(BaseHTTPRequestHandler):
                 'chat_plugin':plugin is not None,
                 'timeline_ai':bool(self.local_timeline and self.local_timeline.ready),
                 'sample':core.DEMO_STORY,'source_count':len(core.sources()),'document_formats':FORMATS})
-        if path == '/api/legal/consumer-protection-act':
-            return self.respond((core.ROOT / 'data' / 'consumer_act.json').read_bytes())
+        if path in LEGAL_INDEXES:
+            return self.respond((core.ROOT / 'data' / LEGAL_INDEXES[path]).read_bytes())
         if plugin and path in ('/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'):
             return self.respond(plugin.resource_metadata())
         if plugin and path == '/.well-known/oauth-authorization-server':

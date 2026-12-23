@@ -30,6 +30,27 @@ class HostedDemoTests(unittest.TestCase):
         self.assertIn('two years', sections[68]['text'])
         self.assertIn('General Clauses Act, 1897', sections[-1]['text'])
 
+    def test_food_safety_act_includes_schedules_and_verified_amendments(self):
+        status, headers, body = self.call(hosted.create_app(self.origin), '/api/legal/food-safety-and-standards-act')
+        self.assertEqual(status, 200)
+        self.assertIn('application/json', headers['Content-Type'])
+        act = json.loads(body)
+        sections = act['sections']
+        self.assertEqual([section['number'] for section in sections], list(range(1, 102)))
+        self.assertTrue(all(section['heading'] and section['text'] and 1 <= section['page'] <= 66
+                            for section in sections))
+        first, second = act['schedules']
+        self.assertEqual((first['heading'], second['heading']), ('First Schedule', 'Second Schedule'))
+        self.assertIn('Pondicherry', first['text'])
+        self.assertIn('The Prevention of Food Adulteration Act, 1954', second['text'])
+        self.assertIn('Essential Commodities', second['text'])
+        self.assertIn('extend to three months and also with fine which may extend to three lakh', sections[58]['text'])
+        for number in (61, 63):
+            self.assertTrue(sections[number - 1]['heading'].startswith('Penalty'))
+            self.assertIn('liable to penalty which may extend to ten lakh rupees', sections[number - 1]['text'])
+        for number in (59, 61, 63):
+            self.assertEqual(sections[number - 1]['amendment']['effective_from'], '8 November 2023')
+
     def test_railway_domain_configures_public_https_origin(self):
         with patch.dict('os.environ', {'RAILWAY_PUBLIC_DOMAIN': 'case-companion.up.railway.app',
                                        'PORT': '8080'}, clear=True):
