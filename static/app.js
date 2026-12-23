@@ -12,6 +12,7 @@ let pluginTimer;
 const legalActs = new Map();
 let legalLibraryEntries = [];
 let questionSources = [];
+let consumerLinks = {};
 
 function showLegalEntry() {
     const entry = legalLibraryEntries.find(item => item.id === $('legalEntries').value);
@@ -353,6 +354,10 @@ function renderAnalysis() {
                     <dt>What to clarify</dt><dd>${esc(law.missing)}</dd>
                     <dt>When it may not fit</dt><dd>${esc(law.objection)}</dd>
                 </dl>
+                ${consumerLinks[source.id]?.length ? `<details><summary>Read the full provision and connected sections</summary>
+                    ${consumerLinks[source.id].map((entry, index) => `<p><button class="quiet" type="button"
+                       data-related="${esc(source.id)}" data-entry="${index}">${esc(entry.section)} · ${esc(entry.heading)}</button>
+                       <br><small>${esc(entry.relation)}</small></p>`).join('')}</details>` : ''}
             </article>`);
         }
     }
@@ -576,6 +581,7 @@ function resetAnalysis() {
     analysis = null;
     sourceList = [];
     questionSources = [];
+    consumerLinks = {};
     $('runLegalReview').textContent = 'Explore relevant laws →';
     renderEvidencePlan(null);
     renderCourtGuidance(null);
@@ -637,6 +643,7 @@ async function runLegalReview(scrollToResults = true) {
     resetAnalysis();
     analysis = result.analysis;
     sourceList = result.sources;
+    consumerLinks = result.consumer_links || {};
     renderAnalysis();
     if (hadAnalysis) {
         for (const [id, value] of Object.entries(draftInputs)) $(id).value = value;
@@ -673,7 +680,8 @@ $('legalQuestionForm').onsubmit = event => {
         questionSources = answer.sources;
         $('legalQuestionAnswer').innerHTML = `<p>${esc(answer.answer)}</p>
             ${questionSources.map((source, index) => `<p><button type="button" class="citation" data-question-source="${index}"
-            aria-label="Open citation ${index + 1}">(${index + 1})</button> ${esc(source.title)} · ${esc(source.section)}</p>`).join('')}`;
+            aria-label="Open citation ${index + 1}">(${index + 1})</button> ${esc(source.title)} · ${esc(source.section)}
+            ${source.relation ? `<br><small>${esc(source.relation)} · ${esc(source.heading)}</small>` : ''}</p>`).join('')}`;
     });
 };
 $('legalQuestionAnswer').onclick = event => {
@@ -681,6 +689,9 @@ $('legalQuestionAnswer').onclick = event => {
     if (!button) return;
     const index = Number(button.dataset.questionSource);
     const source = questionSources[index];
+    showLegalCitation(source, index);
+};
+function showLegalCitation(source, index) {
     if (!source) return;
     const amendment = source.amendment;
     $('citationContent').innerHTML = `
@@ -690,6 +701,7 @@ $('legalQuestionAnswer').onclick = event => {
         <p class="fine">${esc(source.edition)}</p>
         ${amendment ? `<p>Text as amended from ${esc(amendment.effective_from)}.
           ${officialLink(amendment.source, 'Amendment ↗')} · ${officialLink(amendment.commencement, 'Commencement ↗')}</p>` : ''}
+        ${source.focus ? `<p>Matching clause</p><pre class="source-text">${esc(source.focus)}</pre><h3>Parent provision</h3>` : ''}
         <pre class="source-text">${esc(source.quote)}</pre>
         ${officialLink(source.url, 'Open official source ↗')}`;
     $('citationDialog').showModal();
@@ -713,7 +725,16 @@ $('practiceForm').onsubmit = event => {
         $('practiceFeedback').innerHTML = `<h3>${esc(result.mode)}</h3><p>${esc(result.feedback)}</p><p><strong>Suggested wording or structure</strong><br>${esc(result.suggestion)}</p>`;
     });
 };
-$('legalContent').onclick=e=>{const b=e.target.closest('[data-source]');if(b)citation(b.dataset.source,b.dataset.number);};
+$('legalContent').onclick = event => {
+    const related = event.target.closest('[data-related]');
+    if (related) {
+        const index = Number(related.dataset.entry);
+        showLegalCitation(consumerLinks[related.dataset.related]?.[index], index);
+        return;
+    }
+    const button = event.target.closest('[data-source]');
+    if (button) citation(button.dataset.source, button.dataset.number);
+};
 $('closeCitation').onclick=()=>$('citationDialog').close();
 $('citationDialog').onclick=e=>{if(e.target===$('citationDialog'))$('citationDialog').close();};
 $('toScenarios').onclick=()=>show(2);$('toDocuments').onclick=()=>show(3);

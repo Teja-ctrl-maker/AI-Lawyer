@@ -6,6 +6,7 @@ import math
 import re
 
 import core
+import consumer_graph
 from research import has_phrase, normalise
 
 
@@ -124,7 +125,12 @@ def legal_answer(question, record, choose=None):
     data, headings, bodies, weights = source_index()
 
     def result(answer, rows=(), mode='Limited coverage'):
-        return {'answer': answer, 'sources': citations(rows, query_terms), 'mode': mode}
+        sources = citations(rows, query_terms)
+        for source in sources:
+            if source['id'].startswith('cpa-'):
+                root = source['id'].split('-')[1]
+                source['quote'] = data['cpa-' + root]['text']
+        return {'answer': answer, 'sources': sources, 'mode': mode}
 
     if core.unresolved_foreign_forum(record):
         return result('The account raises a question about which country’s law or court applies. Resolve that before relying on Indian provisions for this case.')
@@ -132,7 +138,7 @@ def legal_answer(question, record, choose=None):
         return result('The library cannot predict an outcome. Ask about a specific legal requirement, remedy or type of evidence.')
     if matches_any(query, ('indian penal code', 'ipc', 'code of criminal procedure', 'crpc', '1986 consumer protection act',
                           'consumer protection act 1986', 'e commerce rules', 'constitution', 'gst', 'foreign law',
-                          'us law', 'uk law')) or re.search(r'\barticle\s+\d+', query):
+                          'us law', 'uk law', 'eu law', 'income tax', 'tax refund')) or re.search(r'\barticle\s+\d+', query):
         return result(NO_ANSWER)
     if matches_any(query, ('case law', 'precedent', 'judgment', 'judgments', 'judgement', 'judgements')):
         return result('This search covers statutes. For reviewed court examples connected to your case, see the decisions section in Legal review.')
@@ -154,6 +160,12 @@ def legal_answer(question, record, choose=None):
     asked_dates = [date for m in core.DATE_PATTERN.finditer(question) if (date := core.calendar_date(m[0]))]
     dates = asked_dates or [event['date'] for event in record.get('events', []) if event.get('date')]
     date = min(dates) if dates else ''
+    if named == {'cpa'} and refs:
+        if date and date < HISTORICAL_CPA:
+            return result('This date predates the indexed Consumer Protection Act provisions. Check the earlier law.')
+        direct = consumer_graph.answer(query, facts, date, explicit=True)
+        if direct:
+            return direct
     if refs:
         rows = [entry for key, entry in data.items() if
                 (not named or entry['act'] in named) and key.split('-', 1)[1] in refs]
@@ -164,12 +176,20 @@ def legal_answer(question, record, choose=None):
         if 'cpa' not in named and not has_phrase(query, 'consumer complaint'):
             return result('Are you asking about a consumer complaint or a food-safety prosecution? They are separate routes with different time limits.')
 
+    consumer_only = topic == {'cpa'} or (not topic and matches_any(query, ('product liability', 'unfair contract')))
+    if consumer_only and consumer_graph.route(query, facts)[0] and not (date and date < HISTORICAL_CPA):
+        return consumer_graph.answer(query, facts, date)
+
     for prefix, phrases, ids, answer in REVIEWED_ANSWERS:
         if prefix in topic and matches_any(query, phrases):
             rows = [data[key] for key in ids]
             checked = version_warning(rows, date)
             return result(checked or answer, rows if not checked else (), 'Reviewed answer' if not checked else 'Check the incident date')
 
+    if consumer_only and not (date and date < HISTORICAL_CPA):
+        found = consumer_graph.answer(query, facts, date)
+        if found:
+            return found
     ranked = []
     for key, entry in data.items():
         if (named and entry['act'] not in named) or key in ('cpa-34', 'cpa-47', 'cpa-58'):

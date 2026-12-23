@@ -6,6 +6,7 @@
 | `hosted.py`, `Procfile`, `requirements.txt` | Hosted website entry point and runtime dependencies. |
 | `core.py` | Intake, timeline validation, legal retrieval, optional model requests and DOCX export. |
 | `legal_retrieval.py` | Guest legal question answering. Searches the two complete Acts and reviewed excerpts, applies source-version checks, and produces cited answers or a coverage message. |
+| `consumer_graph.py` | Builds a local SQLite FTS5 index of Consumer Protection Act paragraphs on first use. Searches with BM25, follows statutory and editorial links, and returns the parent text for clause citations. |
 | `chat_handoff.py` | Temporary case sharing and draft validation for the private ChatGPT plugin. |
 | `local_timeline.py`, `Dockerfile` | Timeline assistance and its runtime image. |
 | `private_chat_plugin.py` | Private integration for sending and receiving draft timelines. |

@@ -21,6 +21,7 @@ from legal_documents import FORMATS
 from private_chat_plugin import VERSIONS, mcp_reply
 from research import extract_pdf
 from legal_retrieval import legal_answer
+from consumer_graph import review_links
 
 SESSIONS = {}
 @dataclass
@@ -566,7 +567,8 @@ class Handler(BaseHTTPRequestHandler):
                                                        {s['id']: s for s in core.sources()}, case.pop('last_revision', None))
                     case.update(analysis=result, sources=candidates, procedure=procedure)
                     case.pop('draft', None)
-                    return self.respond({'analysis':result,'sources':candidates,'review_snapshot':current_review})
+                    return self.respond({'analysis':result,'sources':candidates,'review_snapshot':current_review,
+                                         'consumer_links':review_links(candidates)})
                 if self.path=='/api/rehearse':
                     if 'analysis' not in case:
                         raise ValueError('Explore the legal issues before practising.')
