@@ -18,7 +18,7 @@ from case_intelligence import catalogue_excerpts, compare_record, compare_review
 from evidence_plan import build_evidence_plan
 from court_guidance import build_court_guidance
 from legal_documents import FORMATS
-from private_chat_plugin import REDIRECT_URI, VERSIONS, mcp_reply
+from private_chat_plugin import VERSIONS, mcp_reply
 from research import extract_pdf
 
 SESSIONS = {}
@@ -148,7 +148,8 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass  # Do not log user material or session IDs.
 
-    def respond(self, body, status=200, content_type='application/json; charset=utf-8', filename=None, headers=None):
+    def respond(self, body, status=200, content_type='application/json; charset=utf-8', filename=None, headers=None,
+                *, oauth_redirect=None):
         if not isinstance(body, bytes):
             body = json.dumps(body,ensure_ascii=False).encode()
         self.send_response(status)
@@ -156,12 +157,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
-        authorization_page = (self.chat_plugin and urllib.parse.urlsplit(self.path).path == '/oauth/authorize'
-                              and content_type.startswith('text/html'))
-        self.send_header('Referrer-Policy', 'same-origin' if authorization_page else 'no-referrer')
+        self.send_header('Referrer-Policy', 'same-origin' if oauth_redirect else 'no-referrer')
         form_action = "'self'"
-        if authorization_page:
-            form_action += ' ' + REDIRECT_URI
+        if oauth_redirect:
+            form_action += ' ' + oauth_redirect
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action " + form_action)
         self.send_header('X-Frame-Options','DENY')
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
@@ -243,10 +242,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(plugin.oauth_metadata())
         if plugin and path == '/oauth/authorize':
             try:
-                html = plugin.authorize_form(self.oauth_fields(self.query_string))
+                html, redirect_uri = plugin.authorize_form(self.oauth_fields(self.query_string))
             except ValueError as exc:
                 return self.respond({'error':str(exc)}, 400)
-            return self.respond(html, content_type='text/html; charset=utf-8')
+            return self.respond(html, content_type='text/html; charset=utf-8', oauth_redirect=redirect_uri)
         if plugin and path == '/mcp':
             return self.respond(b'', 405, headers={'Allow':'POST'})
         files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8')}

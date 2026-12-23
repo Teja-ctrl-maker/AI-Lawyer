@@ -17,6 +17,8 @@ from chat_handoff import INSTRUCTIONS, RECORD_FORMAT
 
 CLIENT_ID = 'https://chatgpt.com/oauth/client.json'
 REDIRECT_URI = 'https://chatgpt.com/connector_platform_oauth_redirect'
+CODEX_CLIENT_ID = 'https://chatgpt.com/oauth/codex/client.json'
+CODEX_CALLBACK = re.compile(r'http://(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})/callback')
 SCOPE = 'case:handoff'
 COOKIE = '__Host-case-companion-plugin'
 SESSION_SECONDS = 7 * 24 * 60 * 60
@@ -122,7 +124,11 @@ class PrivateChatPlugin:
                 'client_id_metadata_document_supported': True}
 
     def authorize_form(self, fields):
-        if (fields.get('client_id') != CLIENT_ID or fields.get('redirect_uri') != REDIRECT_URI
+        client_id = fields.get('client_id', '')
+        redirect_uri = fields.get('redirect_uri', '')
+        loopback = CODEX_CALLBACK.fullmatch(redirect_uri) if client_id == CODEX_CLIENT_ID else None
+        known_client = (client_id, redirect_uri) == (CLIENT_ID, REDIRECT_URI)
+        if (not (known_client or (loopback and int(loopback[1]) <= 65535))
                 or fields.get('resource') != self.resource or fields.get('response_type') != 'code'
                 or fields.get('scope', SCOPE) != SCOPE or fields.get('code_challenge_method') != 'S256'
                 or not TOKEN.fullmatch(fields.get('code_challenge', ''))
@@ -133,8 +139,9 @@ class PrivateChatPlugin:
             self.prune()
             if len(self.forms) >= 128:
                 raise ValueError('Too many pending connections. Try again shortly.')
-            self.forms[form] = OAuthForm(fields['state'], fields['code_challenge'], time.monotonic() + 300)
-        return ('<!doctype html><html lang="en"><meta charset="utf-8">'
+            self.forms[form] = OAuthForm(fields['state'], fields['code_challenge'], time.monotonic() + 300,
+                                         client_id, redirect_uri)
+        html = ('<!doctype html><html lang="en"><meta charset="utf-8">'
                 '<meta name="viewport" content="width=device-width,initial-scale=1">'
                 '<title>Link Case Companion to ChatGPT</title><h1>Link Case Companion to ChatGPT</h1>'
                 '<p>ChatGPT can read a case you share and return an unconfirmed timeline.</p>'
@@ -143,6 +150,7 @@ class PrivateChatPlugin:
                 '<label>Private linking key <input name="key" type="password" required '
                 'maxlength="128" autocomplete="off"></label> '
                 '<button>Link this browser and ChatGPT</button></form></html>').encode()
+        return html, redirect_uri
 
     def approve(self, fields):
         with self.lock:
@@ -161,16 +169,15 @@ class PrivateChatPlugin:
                 raise ValueError('Too many linked browsers. Restart the service to clear old connections.')
             owner, browser, code = (secrets.token_urlsafe(32) for _ in range(3))
             now = time.monotonic()
-            self.codes[code] = OAuthCode(owner, form.challenge, now + 120)
+            self.codes[code] = OAuthCode(owner, form.challenge, now + 120, form.client_id, form.redirect_uri)
             self.browsers[browser] = Link(owner, now + SESSION_SECONDS)
-        location = REDIRECT_URI + '?' + urlencode({'code': code, 'state': form.state, 'iss': self.origin})
+        location = form.redirect_uri + '?' + urlencode({'code': code, 'state': form.state, 'iss': self.origin})
         cookie = f'{COOKIE}={browser}; Max-Age={SESSION_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Strict'
         return location, cookie
 
     def exchange(self, fields):
         verifier = fields.get('code_verifier', '')
-        if (fields.get('client_id') != CLIENT_ID or fields.get('redirect_uri') != REDIRECT_URI
-                or fields.get('resource') != self.resource or fields.get('grant_type') != 'authorization_code'
+        if (fields.get('resource') != self.resource or fields.get('grant_type') != 'authorization_code'
                 or not PKCE.fullmatch(verifier)):
             return None
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode('ascii')).digest()).decode().rstrip('=')
@@ -178,7 +185,9 @@ class PrivateChatPlugin:
             self.prune()
             code = fields.get('code', '')
             pending = self.codes.get(code)
-            if not pending or not secrets.compare_digest(challenge, pending.challenge):
+            if (not pending or fields.get('client_id') != pending.client_id
+                    or fields.get('redirect_uri') != pending.redirect_uri
+                    or not secrets.compare_digest(challenge, pending.challenge)):
                 return None
             del self.codes[code]
             token = secrets.token_urlsafe(32)
@@ -194,6 +203,8 @@ class OAuthForm:
     state: str
     challenge: str
     deadline: float
+    client_id: str
+    redirect_uri: str
 
 
 @dataclass
@@ -201,6 +212,8 @@ class OAuthCode:
     owner: str
     challenge: str
     deadline: float
+    client_id: str
+    redirect_uri: str
 
 
 def mcp_reply(message, call):

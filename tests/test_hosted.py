@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 import core
 import hosted
-from private_chat_plugin import CLIENT_ID, REDIRECT_URI, SCOPE
+from private_chat_plugin import CLIENT_ID, CODEX_CLIENT_ID, REDIRECT_URI, SCOPE
 
 
 class HostedDemoTests(unittest.TestCase):
@@ -143,6 +143,53 @@ class HostedDemoTests(unittest.TestCase):
             self.assertEqual(post('chat-handoff/plugin-status', owner)['status'], 'closed')
             post('confirm', owner | {'id': draft['id'], 'record': draft['record']})
             model.assert_not_called()
+
+    def test_codex_oauth_requires_registered_loopback_and_binds_code_to_exact_redirect(self):
+        key = 'test-only-' + 'x' * 40
+        with patch.dict('os.environ', {'CASE_COMPANION_PLUGIN_KEY': key}, clear=True):
+            app = hosted.create_app(self.origin)
+        verifier = 'v' * 43
+        challenge = urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip('=')
+        redirect_uri = 'http://127.0.0.1:49152/callback'
+        identity = {'client_id': CODEX_CLIENT_ID, 'redirect_uri': redirect_uri, 'resource': self.origin + '/mcp'}
+        query = identity | {'response_type': 'code', 'scope': SCOPE, 'state': 'codex-test',
+                            'code_challenge_method': 'S256', 'code_challenge': challenge}
+        authorize = '/oauth/authorize?'
+        for callback in (REDIRECT_URI, 'http://127.0.0.1:65536/callback', 'http://127.0.0.1/callback',
+                         'http://127.0.0.1:49152/callback?x=1', 'http://127.0.0.1:49152/callback#x',
+                         'http://127.0.0.1:49152/callback/other', 'http://example.test:49152/callback',
+                         'http://user@127.0.0.1:49152/callback'):
+            with self.subTest(callback=callback):
+                self.assertEqual(self.call(app, authorize + urlencode(query | {'redirect_uri': callback}))[0], 400)
+        for invalid in ({'client_id': CLIENT_ID}, {'code_challenge_method': 'plain'}, {'resource': self.origin}):
+            self.assertEqual(self.call(app, authorize + urlencode(query | invalid))[0], 400)
+        localhost = query | {'redirect_uri': 'http://localhost:49153/callback'}
+        self.assertEqual(self.call(app, authorize + urlencode(localhost))[0], 200)
+
+        status, headers, body = self.call(app, authorize + urlencode(query))
+        self.assertEqual(status, 200)
+        self.assertTrue(headers['Content-Security-Policy'].endswith("form-action 'self' " + redirect_uri))
+        form = {'form': re.search(rb'name="form" value="([^"]+)"', body)[1].decode(), 'key': key}
+        status, headers, _ = self.call(app, '/oauth/authorize', form, form=True, origin=self.origin)
+        self.assertEqual(status, 303)
+        location = urlsplit(headers['Location'])
+        self.assertEqual(location._replace(query='').geturl(), redirect_uri)
+        callback = parse_qs(location.query)
+        self.assertEqual(callback['state'], ['codex-test'])
+        self.assertEqual(callback['iss'], [self.origin])
+        exchange = identity | {'grant_type': 'authorization_code', 'code': callback['code'][0],
+                               'code_verifier': verifier}
+        for invalid in ({'client_id': CLIENT_ID, 'redirect_uri': REDIRECT_URI},
+                        {'redirect_uri': 'http://127.0.0.1:49153/callback'},
+                        {'code_verifier': 'a' * 43}, {'resource': self.origin}):
+            self.assertEqual(self.call(app, '/oauth/token', exchange | invalid, form=True)[0], 400)
+        status, _, token = self.call(app, '/oauth/token', exchange, form=True)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.call(app, '/oauth/token', exchange, form=True)[0], 400)
+        chat = {'Authorization': 'Bearer ' + json.loads(token)['access_token']}
+        status, _, result = self.call(app, '/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}, headers=chat)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(json.loads(result)['result']['tools']), 2)
 
     def test_hosted_guest_workflow_without_account_or_model_service(self):
         app = hosted.create_app(self.origin)

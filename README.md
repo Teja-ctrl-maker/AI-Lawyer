@@ -40,6 +40,8 @@ The plugin uses an active ChatGPT web conversation to organise the full **What h
 
 Sharing sends the story and any evidence included in the share to your selected ChatGPT conversation. The pending case expires after 10 minutes. A browser link lasts up to seven days and clears on a server restart or redeploy. Reconnect from ChatGPT when the link expires. To revoke links immediately, rotate the linking key and redeploy.
 
+In Codex desktop, add the same `/mcp` URL as a Streamable HTTP server and leave bearer-token and header fields blank. Select **Authenticate** and enter the existing linking key on the Case Companion approval page. Open Case Companion in the same browser profile that received the approval page. [Codex MCP authentication](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+
 ### Use an active ChatGPT conversation with a handoff code
 
 1. On **Your account**, add the story and any evidence you choose to share. Open **Organise with ChatGPT → Create handoff code**.
