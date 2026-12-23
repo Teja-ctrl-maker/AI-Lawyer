@@ -797,7 +797,9 @@ fetch('/api/config').then(r=>r.json()).then(c=>{
         $('guestTitle').textContent = 'Case Companion reviewer demo';
     }
     $('consent').disabled=!c.live;
-    $('modeHelp').textContent = c.live && c.accounts === false
+    $('modeHelp').textContent = c.timeline_ai
+        ? 'Case Companion uses its own AI to help order your story. Review the draft before confirming it.'
+        : c.live && c.accounts === false
         ? 'Live AI can help organise an out-of-order story. If it is unavailable, turn it off to continue offline in English.'
         : c.live ? 'Local by default. OpenRouter requests require zero-retention routing.'
         : 'Offline extraction is available in English.';

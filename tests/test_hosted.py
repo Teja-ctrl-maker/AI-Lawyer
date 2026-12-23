@@ -4,13 +4,14 @@ import io
 import json
 import re
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 from wsgiref.util import setup_testing_defaults
 from zipfile import ZipFile
 
 import core
 import hosted
+from local_timeline import LocalTimeline
 from private_chat_plugin import CLIENT_ID, CODEX_CLIENT_ID, REDIRECT_URI, SCOPE
 
 
@@ -193,6 +194,41 @@ class HostedDemoTests(unittest.TestCase):
         status, _, result = self.call(app, '/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}, headers=chat)
         self.assertEqual(status, 200)
         self.assertEqual(len(json.loads(result)['result']['tools']), 2)
+
+    def test_guest_timeline_uses_self_hosted_model_and_falls_back_without_remote_calls(self):
+        timeline = LocalTimeline()
+        timeline.process = Mock()
+        timeline.process.poll.return_value = None
+        story = 'The shop refunded me. I asked for a refund. First I bought the kettle.'
+        original = core.offline_intake(story, '')
+        with patch.dict('os.environ', {'CASE_COMPANION_LIVE_AI': '1', 'LAWYER_API_KEY': 'test-key',
+                                       'LAWYER_API_BASE': 'https://example.test/v1', 'LAWYER_MODEL': 'test-model'}, clear=True):
+            app = hosted.create_app(self.origin, timeline)
+            config = json.loads(self.call(app, '/api/config')[2])
+            self.assertTrue(config['timeline_ai'])
+            self.assertFalse(config['live'])
+            guest = {'guest': json.loads(self.call(app, '/api/guest', {}, origin=self.origin)[2])['guest']}
+            self.addCleanup(self.call, app, '/api/guest-end', guest, origin=self.origin)
+            for model_order, expected_mode, expected_order in (
+                    ([2, 3, 1], 'Self-hosted AI timeline', [2, 1, 0]),
+                    ([2, 2, 1], 'Offline extraction', [0, 1, 2])):
+                with self.subTest(model_order=model_order):
+                    response = {'choices': [{'finish_reason': 'stop', 'message': {
+                        'content': json.dumps({'order': model_order}),
+                    }}]}
+                    with patch.object(timeline.http, 'open', return_value=io.BytesIO(json.dumps(response).encode())) as local, \
+                            patch('core.model_json') as remote:
+                        status, _, raw = self.call(app, '/api/intake', guest | {'story': story, 'live_consent': True},
+                                                   origin=self.origin)
+                        self.assertEqual(status, 200, raw)
+                        request = local.call_args.args[0]
+                        self.assertEqual(request.full_url, 'http://127.0.0.1:8791/v1/chat/completions')
+                        self.assertIsNone(request.get_header('Authorization'))
+                        self.assertFalse(json.loads(request.data)['cache_prompt'])
+                        remote.assert_not_called()
+                    draft = json.loads(raw)
+                    self.assertEqual(draft['mode'], expected_mode)
+                    self.assertEqual(draft['record']['events'], [original['events'][i] for i in expected_order])
 
     def test_hosted_guest_workflow_without_account_or_model_service(self):
         app = hosted.create_app(self.origin)

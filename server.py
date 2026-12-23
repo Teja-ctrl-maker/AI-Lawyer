@@ -135,6 +135,7 @@ class Handler(BaseHTTPRequestHandler):
     accounts_enabled = True
     guest_limit = 200
     chat_plugin = None
+    local_timeline = None
 
     def live_enabled(self):
         return core.configured()
@@ -235,6 +236,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond({'live':self.live_enabled(),'accounts':self.accounts_enabled,'guest_idle_seconds':GUEST_IDLE_SECONDS,
                 'model':os.getenv('LAWYER_MODEL','Not configured'),'build':core.BUILD_ID,
                 'chat_plugin':plugin is not None,
+                'timeline_ai':bool(self.local_timeline and self.local_timeline.ready),
                 'sample':core.DEMO_STORY,'source_count':len(core.sources()),'document_formats':FORMATS})
         if plugin and path in ('/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'):
             return self.respond(plugin.resource_metadata())
@@ -440,7 +442,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Switch to your own case to use PDF passages.')
                 if live:
                     self.reserve_live_calls(guest, 1)
-                record=core.intake(payload.get('story',''),payload.get('evidence',''),language,demo,documents,use_live=live)
+                story=payload.get('story','')
+                record=core.intake(story,payload.get('evidence',''),language,demo,documents,use_live=live)
+                mode = 'Scripted sample' if demo else 'Live AI' if live else 'Offline extraction'
+                if self.local_timeline and not demo:
+                    assisted = self.local_timeline.organise(record, story)
+                    if assisted is not None:
+                        record, mode = assisted, 'Self-hosted AI timeline'
                 with LOCK:
                     if not session_active(guest):
                         return self.respond({'error':'Your guest session ended.'}, 401)
@@ -449,7 +457,7 @@ class Handler(BaseHTTPRequestHandler):
                     sid=secrets.token_urlsafe(32)
                     SESSIONS[sid]={'record':record,'confirmed':False,'demo':demo,'language':language,'documents':documents,'guest':guest,'live':live,'lock':threading.RLock()}
                     case = SESSIONS[sid]
-                return self.respond({'id':sid,'record':record,'mode':'Scripted sample' if demo else 'Live AI' if live else 'Offline extraction',
+                return self.respond({'id':sid,'record':record,'mode':mode,
                                      'insights':case_insights(case)})
             sid=payload.get('id')
             if not isinstance(sid, str):

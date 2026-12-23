@@ -9,6 +9,7 @@ import threading
 from urllib.parse import urlsplit
 
 import core
+from local_timeline import LocalTimeline
 from private_chat_plugin import PrivateChatPlugin
 from server import Handler, MAX_REQUEST_BYTES, sweep_guests
 
@@ -31,11 +32,12 @@ class HostedRequest(Handler):
     accounts_enabled = False
     guest_limit = 32
 
-    def __init__(self, environ, origin, plugin=None):
+    def __init__(self, environ, origin, plugin=None, local_timeline=None):
         self.origin = origin
         self.path = environ.get('PATH_INFO', '/')
         self.query_string = environ.get('QUERY_STRING', '')
         self.chat_plugin = plugin
+        self.local_timeline = local_timeline
         self.rfile = environ['wsgi.input']
         self.wfile = BytesIO()
         self.headers = Message()
@@ -54,7 +56,7 @@ class HostedRequest(Handler):
         return self.origin
 
     def live_enabled(self):
-        return os.getenv('CASE_COMPANION_LIVE_AI') == '1' and core.configured()
+        return self.local_timeline is None and os.getenv('CASE_COMPANION_LIVE_AI') == '1' and core.configured()
 
     def reserve_live_calls(self, guest, count):
         return None
@@ -76,11 +78,11 @@ class HostedRequest(Handler):
         pass
 
 
-def create_app(origin):
+def create_app(origin, local_timeline=None):
     plugin = PrivateChatPlugin.configured(origin)
 
     def app(environ, start_response):
-        request = HostedRequest(environ, origin, plugin)
+        request = HostedRequest(environ, origin, plugin, local_timeline)
         method = environ['REQUEST_METHOD']
         if request.path == '/healthz' and method == 'GET':
             request.respond({'status': 'ok'})
@@ -102,12 +104,19 @@ def main():
     origin = configured_origin()
     port = int(os.getenv('PORT', '8766'))
     bind = '0.0.0.0' if origin.startswith('https://') else '127.0.0.1'
-    print(f'Case Companion guest demo listening on {bind}:{port}', flush=True)
-    threading.Thread(target=sweep_guests, daemon=True).start()
-    serve(create_app(origin), host=bind, port=port, threads=4, connection_limit=64,
-          max_request_body_size=MAX_REQUEST_BYTES, max_request_header_size=16384,
-          inbuf_overflow=MAX_REQUEST_BYTES + 65536, channel_timeout=30,
-          log_socket_errors=False)
+    local_timeline = LocalTimeline() if os.getenv('CASE_COMPANION_LOCAL_TIMELINE') == '1' else None
+    try:
+        if local_timeline:
+            local_timeline.start()
+        print(f'Case Companion guest demo listening on {bind}:{port}', flush=True)
+        threading.Thread(target=sweep_guests, daemon=True).start()
+        serve(create_app(origin, local_timeline), host=bind, port=port, threads=4, connection_limit=64,
+              max_request_body_size=MAX_REQUEST_BYTES, max_request_header_size=16384,
+              inbuf_overflow=MAX_REQUEST_BYTES + 65536, channel_timeout=30,
+              log_socket_errors=False)
+    finally:
+        if local_timeline:
+            local_timeline.close()
 
 
 if __name__ == '__main__':
