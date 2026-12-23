@@ -325,6 +325,9 @@ dialog::backdrop { background: #271b25a8; }
   body > * { display: none !important; }
   body > #printArea { display: block !important; white-space: pre-wrap; color: black; background: white; line-height: 1.5; }
   #printArea p { margin: 0 0 8pt; }
+  #printArea table { border-collapse: collapse; width: 100%; margin-bottom: 12pt; table-layout: fixed; }
+  #printArea td { border: 1px solid #888; padding: 5pt; vertical-align: top; overflow-wrap: anywhere; }
+  #printArea td:first-child { width: 36%; }
   #printArea .print-center { text-align: center; }
   #printArea .print-heading { font-weight: bold; break-after: avoid; }
   @page { margin: 25mm; }

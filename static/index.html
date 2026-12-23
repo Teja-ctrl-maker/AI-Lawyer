@@ -146,6 +146,11 @@
 <section id="stage3" class="stage" hidden>
 <div class="stage-heading"><div><div class="eyebrow">Step 04 of 04</div><h1>Drafts</h1><p class="lead">Prepare an editable document from your confirmed account. Review it before use.</p></div></div>
 <article class="card">
+  <div id="routeBox" hidden>
+    <label for="filingRoute">Which proceeding is this for?</label>
+    <select id="filingRoute"></select>
+    <p class="fine">Check the heading and jurisdiction in the order. Choose a matching proceeding to unlock formal pleadings. For a settlement, penalty, special tribunal or uncertain route, use a review brief.</p>
+  </div>
   <div class="form-grid">
     <div><label for="kind">What do you want to prepare?</label><select id="kind"><option>Case brief</option></select></div>
     <div><label for="font">Font</label><select id="font"><option>Times New Roman</option><option>Arial</option><option>Calibri</option></select></div>
@@ -254,4 +259,4 @@
   <p><a id="legalSourcePage" hidden target="_blank" rel="noopener noreferrer">Open page in original official PDF ↗</a></p>
   <pre id="legalEntryText" class="source-text" hidden></pre>
 </dialog>
-<div id="printArea"></div><script src="/app.js?v=stage-drafts"></script></body></html>
+<div id="printArea"></div><script src="/app.js?v=formal-pleadings"></script></body></html>

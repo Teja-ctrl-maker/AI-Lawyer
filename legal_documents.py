@@ -1,4 +1,5 @@
 """Deterministic document layouts and the facts each layout needs."""
+from specialist_pleadings import SPECIAL, pleading
 CONSUMER = 'https://e-jagriti.gov.in/static/media/CC_Filing.34e0fc5dd03b1d864cab.pdf'
 POLICE = 'https://www.ncrb.mha.gov.in/uploads/SankalanPortal/ChaptersBNSS.html#173'
 FOOD = 'https://foscos.fssai.gov.in/consumergrievance/faqs'
@@ -154,6 +155,9 @@ FORMATS.update({
 })
 
 
+FORMATS.update(SPECIAL)
+
+
 def draft_choices(analysis):
     stage = analysis.get('procedure', {}).get('stage', 'unknown')
     ids = {law['source_id'] for law in analysis.get('laws', []) if law.get('support') != 'unsupported'}
@@ -261,6 +265,10 @@ def document_draft(record, options, analysis=None):
     else:
         facts = '[Add the material facts in sequence. Identify disputed facts and the source of each allegation.]'
     enclosures = value('enclosures', '[List only the documents actually attached, or state None.]', 4000)
+    if kind in SPECIAL:
+        procedure = (analysis or {}).get('procedure', {})
+        latest = value('latest', '' if 'latest' in options else procedure.get('details', ''))
+        return checked_draft(pleading(spec, procedure, value, facts, latest))
     if consumer:
         fields = {key: value(key) for key in spec['fields']}
         blocks = consumer_complaint(fields, sender, recipient, value('subject'), reference, facts,

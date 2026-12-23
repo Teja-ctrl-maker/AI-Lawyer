@@ -757,6 +757,7 @@ async function runLegalReview(scrollToResults = true) {
     const oldStep = analysis?.procedure;
     if (oldStep?.stage !== result.analysis.procedure.stage || oldStep?.details !== result.analysis.procedure.details) {
         $('formatFields').replaceChildren();
+        $('filingRoute').replaceChildren();
         delete $('kind').dataset.manual;
         if (oldStep && oldStep.stage !== result.analysis.procedure.stage) {
             for (const id of ['recipient', 'reference', 'subject', 'enclosures']) $(id).value = '';
@@ -881,6 +882,15 @@ function updateDraftRecommendation() {
     const choices = analysis.draft_choices || ['Case brief'];
     const picker = $('kind');
     const changed = picker.dataset.stage !== procedure.stage;
+    const route = $('filingRoute');
+    const formats = Object.entries(config.document_formats);
+    const eligible = formats.filter(([, spec]) => spec.stages?.includes(procedure.stage));
+    const routes = [...new Set(eligible.flatMap(([, spec]) => spec.routes))];
+    $('routeBox').hidden = !routes.length;
+    const oldRoute = changed ? '' : route.value;
+    route.replaceChildren(new Option('Unsure or other proceeding', ''), ...routes.map(name => new Option(name, name)));
+    route.value = routes.includes(oldRoute) ? oldRoute : '';
+    const formal = eligible.filter(([, spec]) => spec.routes.includes(route.value)).map(([name]) => name);
     const selected = !changed && picker.dataset.manual ? picker.value : choices[0];
     const group = (label, names) => {
         const el = document.createElement('optgroup');
@@ -888,8 +898,9 @@ function updateDraftRecommendation() {
         el.append(...names.map(name => new Option(name, name)));
         return el;
     };
-    picker.replaceChildren(group('For this stage', choices),
-        group('Other formats • check the stage before using', Object.keys(config.document_formats).filter(name => !choices.includes(name))));
+    picker.replaceChildren(...(formal.length ? [group('Formal pleadings for this proceeding', formal)] : []),
+        group('For this stage', choices),
+        group('Other formats • check the stage before using', formats.filter(([name, spec]) => !spec.routes && !choices.includes(name)).map(([name]) => name)));
     picker.value = selected;
     if (changed) {
         delete picker.dataset.manual;
@@ -918,7 +929,7 @@ function renderDraftFields() {
         'Order compliance request': '',
     };
     if (record && ($('demand').value === record.goal || $('demand').value === previousDemand)) {
-        previousDemand = suggested[kind] ?? record.goal;
+        previousDemand = spec.routes ? '' : suggested[kind] ?? record.goal;
         $('demand').value = previousDemand;
     }
     $('consumerPreparation').hidden = $('kind').value !== 'Consumer commission complaint';
@@ -926,8 +937,13 @@ function renderDraftFields() {
     $('recipientLabel').textContent = spec.parties[1];
     $('demandLabel').textContent = spec.action;
     $('formatHelp').innerHTML = esc(spec.help) + (spec.source ? ' ' + officialLink(spec.source, 'Official guidance ↗') : '');
+    if (spec.routes) {
+        if (spec.guide) $('formatHelp').innerHTML += ' · ' + officialLink(spec.guide, 'Filing guide ↗');
+        $('formatHelp').append(' Check local forms, dates, fees and any separate affidavit with an advocate. This draft does not file anything.');
+    }
     const current = Object.fromEntries([...$('formatFields').querySelectorAll('textarea')].map(field => [field.name, field.value]));
     const fields = spec.layout ? {latest: 'Latest reported step • edit before including', ...spec.fields} : spec.fields;
+    if (spec.target) fields.forum = spec.target + ' • enter bench and location only';
     $('formatFields').innerHTML = Object.entries(fields).map(([key, label]) => `
         <label for="document-${esc(key)}">${esc(label)}</label>
         <textarea name="${esc(key)}" id="document-${esc(key)}" autocomplete="off" rows="2" maxlength="3000"></textarea>`).join('');
@@ -936,6 +952,17 @@ function renderDraftFields() {
 
 let previousTimeline = '';
 let previousDemand = '';
+$('filingRoute').onchange = () => {
+    $('documentOutput').hidden = true;
+    $('formatFields').replaceChildren();
+    delete $('kind').dataset.manual;
+    updateDraftRecommendation();
+    const formal = $('kind').querySelector('optgroup[label^="Formal"]');
+    if (formal) {
+        $('draftRecommendation').textContent = 'Choose the formal pleading that matches your next action. If unsure, keep the review option.';
+    }
+    $('kind').focus();
+};
 $('kind').onchange = () => {
     $('kind').dataset.manual = 'yes';
     $('documentOutput').hidden = true;
@@ -959,6 +986,7 @@ $('copyDraftTimeline').onclick = () => task(async () => {
 $('draft').onclick = () => task(async () => {
     rememberDraft();
     const options = Object.fromEntries(draftFields.map(key => [key, $(key).value]));
+    options.route = $('filingRoute').value;
     for (const field of $('formatFields').querySelectorAll('textarea')) options[field.name] = field.value;
     const result = await request('draft', {options});
     $('draftText').value = result.draft;
@@ -977,6 +1005,19 @@ $('print').onclick = () => {
         paragraph.classList.toggle('print-heading', caption || (/\p{Lu}/u.test(text) && !text.includes('\n') && text === text.toUpperCase()));
         return paragraph;
     }));
+    const heading = [...area.children].find(p => p.textContent === 'PARTICULARS OF EXECUTION');
+    if (heading) {
+        const table = document.createElement('table');
+        while (heading.nextElementSibling?.textContent.includes(' | ')) {
+            const item = heading.nextElementSibling;
+            const index = item.textContent.indexOf(' | ');
+            const row = table.insertRow();
+            row.insertCell().textContent = item.textContent.slice(0, index);
+            row.insertCell().textContent = item.textContent.slice(index + 3);
+            item.remove();
+        }
+        if (table.rows.length) heading.after(table);
+    }
     area.style.fontFamily = $('font').value;
     area.style.fontSize = $('size').value + 'pt';
     window.print();
@@ -1002,6 +1043,7 @@ function clearCaseScreen() {
     $('kind').value = 'Case brief';
     delete $('kind').dataset.manual;
     delete $('kind').dataset.stage;
+    $('filingRoute').replaceChildren();
     previousTimeline = '';
     previousDemand = '';
     $('formatFields').replaceChildren();
@@ -1170,7 +1212,7 @@ document.addEventListener('click', event => {
 const officialSourceHosts = new Set([
     'api.sci.gov.in', 'consumeraffairs.gov.in', 'www.fssai.gov.in',
     'www.indiacode.nic.in', 'indiacode.gov.in', 'www.mha.gov.in', 'www.ncrb.mha.gov.in',
-    'e-jagriti.gov.in', 'foscos.fssai.gov.in',
+    'e-jagriti.gov.in', 'foscos.fssai.gov.in', 'aphc.gov.in',
 ]);
 function officialLink(value, label) {
     try {

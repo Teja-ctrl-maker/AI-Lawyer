@@ -42,3 +42,11 @@ Run python -m unittest discover -s tests -p test_consumer_case.py for assignment
 After confirmation, server.py calls hypotheses.hypotheses during legal review. It uses the case graph and procedure stage to test consumer eligibility, timing, remedies, cause, service, representation and harm. It also pairs existing catalogue conditions with objections and offers limited factual alternatives when no provision is established. Priority indicates review order only. The generated hypotheses remain outside the confirmed facts and never establish guilt, liability or a probability of success.
 
 Open Legal review → Compare both sides, or What-if practice. static/app.js renders the competing explanations, event numbers and source links, and includes the checks in the downloaded chat. Refresh the review after changing the account. Run python -m unittest discover -s tests -p test_hypotheses.py to check the rules, including the 20 assignment descriptions. Coverage depends on English wording and available sources. Unknown dates and changes to legislation need independent review.
+
+## Formal pleadings
+
+In Legal review, confirm the filing stage and update the review. In Drafts, select the actual proceeding before choosing a formal document. The interface keeps the review brief available when the route is unclear.
+
+`specialist_pleadings.py` defines the eligible stages, forums, source links and fields for each formal draft. `legal_documents.py` validates the route and builds the editable text with the confirmed timeline. `core.py` renders the execution particulars as a two-column schedule in the default Word export. Custom Word templates retain their own formatting. The browser print layout uses the same schedule. No order dates, balances, grounds or court findings are inferred.
+
+Run `python -m unittest discover -s tests -p test_specialist_pleadings.py`. Check current registry rules and prepare any supporting affidavit separately before filing.

@@ -1071,7 +1071,26 @@ def docx_bytes(text, font='Times New Roman', size=12, template=None):
                 for name, data in parts.items():
                     zout.writestr(name, ET.tostring(root,encoding='utf-8',xml_declaration=True) if name=='word/document.xml' else data)
             return out.getvalue()
-    body=''.join(para(block, index) for index, block in enumerate(text.split('\n\n')))
+    blocks = text.split('\n\n')
+    rows = []
+    body_parts = []
+    schedule = False
+    for index, block in enumerate(blocks):
+        if schedule and ' | ' in block:
+            cells = ''.join(f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>{para(cell, index)}</w:tc>'
+                            for width, cell in zip((3300, 5726), block.split(' | ', 1)))
+            rows.append('<w:tr>' + cells + '</w:tr>')
+            continue
+        if rows:
+            borders = ''.join(f'<w:{side} w:val="single" w:sz="4" w:color="888888"/>'
+                              for side in ('top', 'bottom', 'left', 'right', 'insideH', 'insideV'))
+            body_parts.append('<w:tbl><w:tblPr><w:tblBorders>' + borders +
+                              '</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="3300"/><w:gridCol w:w="5726"/></w:tblGrid>'
+                              + ''.join(rows) + '</w:tbl>')
+            rows.clear()
+        schedule = block == 'PARTICULARS OF EXECUTION'
+        body_parts.append(para(block, index))
+    body = ''.join(body_parts) if not rows else ''.join(para(b, i) for i, b in enumerate(blocks))
     document=f'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>'
     out=io.BytesIO()
     with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
