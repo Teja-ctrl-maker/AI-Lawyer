@@ -41,14 +41,15 @@
   <div><label class="check live-choice"><input type="checkbox" id="consent"><span><strong>Use live AI</strong><span class="fine">Send your story, selected evidence and practice answers to the model provider.</span></span></label></div>
 </div>
 <p class="fine" id="modeHelp"></p>
-<button id="intake" class="primary">Organise my story <span aria-hidden="true">→</span></button>
-<details id="chatPlugin" class="evidence-options" hidden>
-  <summary>Send to your private ChatGPT plugin</summary>
-  <p class="fine">Link this browser once in ChatGPT. Sharing sends the full story and selected evidence when ChatGPT reads the case. The returned draft starts a new case in this tab.</p>
-  <button id="sharePlugin" class="secondary">Share story with ChatGPT</button>
+<section id="chatPlugin" hidden>
+  <h3>Organise with ChatGPT</h3>
+  <p id="linkStatus" class="fine" role="status"></p>
+  <p class="fine">Sharing lets your linked ChatGPT read your full story, evidence notes and selected pages for 10 minutes. Only share details you’re comfortable sending to ChatGPT.</p>
+  <button id="sharePlugin" class="primary">Share story with ChatGPT</button>
   <button id="cancelPlugin" class="quiet" hidden>Cancel shared case</button>
-  <p id="pluginStatus" class="fine" role="status"></p>
-</details>
+  <p id="pluginStatus" role="status"></p>
+</section>
+<button id="intake" class="primary">Organise my story <span aria-hidden="true">→</span></button>
 </article>
 <div id="caseReview" hidden class="card review"><h2>Review your timeline</h2><div id="timelineChanges"></div>
 <div id="caseContent"></div>
@@ -204,4 +205,4 @@
   <p><a id="legalSourcePage" hidden target="_blank" rel="noopener noreferrer">Open page in original official PDF ↗</a></p>
   <pre id="legalEntryText" class="source-text" hidden></pre>
 </dialog>
-<div id="printArea"></div><script src="/app.js?v=event-intake-2"></script></body></html>
+<div id="printArea"></div><script src="/app.js?v=chatgpt-mcp"></script></body></html>

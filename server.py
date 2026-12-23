@@ -240,8 +240,9 @@ class Handler(BaseHTTPRequestHandler):
         plugin = self.chat_plugin
         if path=='/api/config':
             return self.respond({'live':self.live_enabled(),'accounts':self.accounts_enabled,'guest_idle_seconds':GUEST_IDLE_SECONDS,
-                'model':os.getenv('LAWYER_MODEL','Not configured'),'build':core.BUILD_ID,
+                'model':os.getenv('LAWYER_MODEL','Not configured') if self.live_enabled() else None,'build':core.BUILD_ID,
                 'chat_plugin':plugin is not None,
+                'browser_linked':bool(plugin and plugin.browser_owner(self.headers)),
                 'timeline_ai':bool(self.local_timeline and self.local_timeline.ready),
                 'sample':core.DEMO_STORY,'source_count':len(core.sources()),'document_formats':FORMATS})
         if path in LEGAL_INDEXES:

@@ -578,6 +578,7 @@ async function checkPluginDraft(run) {
 
 $('sharePlugin').onclick = () => task(async () => {
     const input = shareInput();
+    if (!input.story.trim()) throw new Error('Enter what happened before sharing your story.');
     const run = {input, caseId, record, editorText: $('recordEditor').value, guest: guestToken};
     const {expires_in} = await request('chat-handoff/plugin-share', input);
     clearPluginPanel();
@@ -963,6 +964,22 @@ window.addEventListener('pageshow', event => {
 fetch('/api/config').then(r=>r.json()).then(c=>{
     config=c;
     $('chatPlugin').hidden = !c.chat_plugin;
+    if (c.chat_plugin) {
+        $('intake').textContent = 'Create a timeline without AI';
+        $('intake').className = 'secondary';
+        const updateLink = linked => {
+            $('linkStatus').textContent = linked
+                ? 'This browser is linked. Share your story, then ask Case Companion in ChatGPT to organise it.'
+                : 'In ChatGPT, authenticate Case Companion in this browser with your private linking key. Return to this tab to share.';
+        };
+        updateLink(c.browser_linked);
+        window.addEventListener('focus', async () => {
+            try {
+                const response = await fetch('/api/config', {cache: 'no-store'});
+                if (response.ok) updateLink((await response.json()).browser_linked);
+            } catch { /* Sharing still verifies the browser on the server. */ }
+        });
+    }
     $('accountForm').hidden = c.accounts === false;
     $('demoInstructions').hidden = c.accounts !== false;
     if (c.accounts === false) {
@@ -971,7 +988,9 @@ fetch('/api/config').then(r=>r.json()).then(c=>{
         $('guestTitle').textContent = 'Case Companion reviewer demo';
     }
     $('consent').disabled=!c.live;
-    $('modeHelp').textContent = c.timeline_ai
+    $('modeHelp').textContent = c.chat_plugin && !c.timeline_ai && !c.live
+        ? 'Keep this tab open. Your ChatGPT timeline will appear here for review.'
+        : c.timeline_ai
         ? 'Case Companion uses its own AI to help order your story. Review the draft before confirming it.'
         : c.live && c.accounts === false
         ? 'Live AI can help organise an out-of-order story. If it is unavailable, turn it off to continue offline in English.'

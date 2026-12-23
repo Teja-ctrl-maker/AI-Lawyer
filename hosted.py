@@ -56,7 +56,8 @@ class HostedRequest(Handler):
         return self.origin
 
     def live_enabled(self):
-        return self.local_timeline is None and os.getenv('CASE_COMPANION_LIVE_AI') == '1' and core.configured()
+        return (os.getenv('CASE_COMPANION_MCP_ONLY') != '1' and self.local_timeline is None
+                and os.getenv('CASE_COMPANION_LIVE_AI') == '1' and core.configured())
 
     def reserve_live_calls(self, guest, count):
         return None
@@ -104,7 +105,9 @@ def main():
     origin = configured_origin()
     port = int(os.getenv('PORT', '8766'))
     bind = '0.0.0.0' if origin.startswith('https://') else '127.0.0.1'
-    local_timeline = LocalTimeline() if os.getenv('CASE_COMPANION_LOCAL_TIMELINE') == '1' else None
+    local_timeline = None
+    if os.getenv('CASE_COMPANION_MCP_ONLY') != '1' and os.getenv('CASE_COMPANION_LOCAL_TIMELINE') == '1':
+        local_timeline = LocalTimeline()
     try:
         if local_timeline:
             local_timeline.start()

@@ -66,6 +66,11 @@ class HostedDemoTests(unittest.TestCase):
         with patch.dict('os.environ', {'CASE_COMPANION_LIVE_AI': '1'}, clear=True):
             self.assertFalse(request.live_enabled())
 
+    def test_mcp_only_disables_provider_even_with_existing_settings(self):
+        with patch.dict('os.environ', {'CASE_COMPANION_MCP_ONLY': '1', 'CASE_COMPANION_LIVE_AI': '1'}), \
+                patch('core.configured', return_value=True):
+            self.assertFalse(object.__new__(hosted.HostedRequest).live_enabled())
+
     def test_hosted_live_ai_has_no_guest_call_cap(self):
         request = object.__new__(hosted.HostedRequest)
         self.assertIsNone(request.reserve_live_calls('expired-or-new-guest', 10_000))
@@ -116,6 +121,8 @@ class HostedDemoTests(unittest.TestCase):
         self.assertEqual(callback['iss'], [self.origin])
         self.assertIn('; Secure; HttpOnly; SameSite=Strict', headers['Set-Cookie'])
         browser = {'Cookie': headers['Set-Cookie'].split(';')[0]}
+        self.assertFalse(json.loads(self.call(app, '/api/config')[2])['browser_linked'])
+        self.assertTrue(json.loads(self.call(app, '/api/config', headers=browser)[2])['browser_linked'])
         exchange = identity | {'grant_type': 'authorization_code', 'code': callback['code'][0],
                                'code_verifier': verifier}
         self.assertEqual(self.call(app, '/oauth/token', exchange | {'code_verifier': 'a' * 43}, form=True)[0], 400)
@@ -162,7 +169,16 @@ class HostedDemoTests(unittest.TestCase):
             self.assertEqual(case['case_input']['story'], story)
             post('chat-handoff/read', owner | {'code': case['case_ref']}, expected=404)
             self.assertEqual(post('chat-handoff/plugin-status', owner)['status'], 'pending')
-            record = core.offline_intake(story, '')
+            # Simulate the MCP client's answer independently of website extraction.
+            record = {
+                'summary': 'The kettle stopped working two days after purchase.',
+                'location': 'Unknown', 'goal': 'Please confirm the remedy you want.',
+                'events': [
+                    {'date': '2026-03-06', 'description': 'I bought the kettle.', 'basis': 'Reported account'},
+                    {'date': '2026-03-08', 'description': 'The kettle stopped working.', 'basis': 'Reported account'},
+                ],
+                'questions': ['Do you have the receipt?'], 'contradictions': [], 'evidence': [],
+            }
             submit = {'name': 'submit_timeline_draft', 'arguments': {'case_ref': case['case_ref'], 'record': record}}
             record['events'][0]['basis'] = '[D9 p.1]'
             self.assertTrue(rpc('tools/call', submit)['isError'])
