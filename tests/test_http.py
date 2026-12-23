@@ -90,6 +90,19 @@ class HTTPTests(unittest.TestCase):
     def test_unknown_session_rejected(self):
         self.assertEqual(self.post('analyse',{'id':'unknown'})[0],404)
 
+    def test_private_checklist_without_attachments(self):
+        story = 'I bought a laptop. It stopped working. The seller refused a refund.'
+        status, body, _ = self.post('intake', {'story': story})
+        self.assertEqual(status, 200, body)
+        case = json.loads(body)
+        rows = case['insights']['document_checklist']
+        self.assertIn('purchase date', rows[0]['fields'])
+        self.assertIn('name', rows[0]['fields'])
+        self.assertIn('original privately', rows[-1]['fields'])
+        self.assertTrue(any('serial number' in row['fields'] for row in rows))
+        self.assertFalse(any('Tracking number' in row['fields'] for row in rows))
+        self.assertEqual(self.post('confirm', {'id':case['id'], 'record':case['record']})[0], 200)
+
     def test_fictional_evidence_map_and_follow_up_changes(self):
         story = 'On 12 November 2026 someone stole my phone from my bedroom.'
         documents = [{'document': 'D1', 'page': 1,
@@ -99,6 +112,7 @@ class HTTPTests(unittest.TestCase):
         case = json.loads(body)
         sid = case['id']
         insights = case['insights']
+        self.assertEqual(insights['document_checklist'][0]['title'], 'Ownership and incident records')
         self.assertEqual(insights['follow_up']['key'], 'last-seen')
         self.assertEqual(insights['fact_map']['rows'][0]['materials'][0]['ref'], '[D1 p.1]')
         self.assertEqual(self.post('confirm', {'id': sid, 'record': case['record']})[0], 200)

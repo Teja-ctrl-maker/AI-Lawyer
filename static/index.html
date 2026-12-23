@@ -29,22 +29,16 @@
   <div class="card-heading"><label for="story">What happened?</label><button id="sample" class="quiet">Try a sample ↗</button></div>
   <textarea autocomplete="off" id="story" rows="7" placeholder="Tell the story in your own words. Include dates or times if you remember them."></textarea>
   <p class="fine">Leave out personal identifiers. For sexual offences or child safety, a brief, non-graphic account is enough to start.</p>
-  <details class="evidence-options">
-    <summary>Evidence and documents <span class="optional">Optional</span></summary>
-<label for="evidence">Evidence notes</label><textarea autocomplete="off" id="evidence" rows="3" placeholder="List records, messages or witnesses. Label the source of any text you paste."></textarea><label for="evidenceFile" class="file-label">Add a plain-text evidence file (.txt, up to 100 KB)</label><input id="evidenceFile" type="file" accept=".txt,text/plain">  <label for="pdfFile">Text PDF (up to 2 MB and 20 pages)</label>
-  <input type="file" id="pdfFile" accept=".pdf,application/pdf">
-  <p class="fine">Select up to eight pages to include. Live AI can receive excerpts from up to five selected pages per request.</p>
-  <div id="pdfPages"></div>
-</details>
+  <p class="fine">No documents are needed to start. Keep originals private. We’ll show you which details to check after we organise your story.</p>
 <div class="intake-options">
   <div><label for="language">Response language</label><select id="language"><option>English</option><option>Hindi</option><option>Hinglish</option></select></div>
-  <div><label class="check live-choice"><input type="checkbox" id="consent"><span><strong>Use live AI</strong><span class="fine">Send your story, selected evidence and practice answers to the model provider.</span></span></label></div>
+  <div><label class="check live-choice"><input type="checkbox" id="consent"><span><strong>Use live AI</strong><span class="fine">Send your story and practice answers to the model provider.</span></span></label></div>
 </div>
 <p class="fine" id="modeHelp"></p>
 <section id="chatPlugin" hidden>
   <h3>Organise with ChatGPT</h3>
   <p id="linkStatus" class="fine" role="status"></p>
-  <p class="fine">Sharing lets your linked ChatGPT read your full story, evidence notes and selected pages for 10 minutes. Only share details you’re comfortable sending to ChatGPT.</p>
+  <p class="fine">Sharing lets your linked ChatGPT read your full story for 10 minutes. Only share details you’re comfortable sending to ChatGPT.</p>
   <button id="sharePlugin" class="primary">Share story with ChatGPT</button>
   <button id="cancelPlugin" class="quiet" hidden>Cancel shared case</button>
   <p id="pluginStatus" role="status"></p>
@@ -66,7 +60,7 @@
 <details id="factMap" class="scope" hidden>
   <summary>Fact-to-evidence map</summary>
   <div id="factMapContent"></div>
-</details><details id="historyPanel" hidden><summary>Case conversation</summary><div id="chatHistory"></div></details><label for="clarification">Anything to correct or add?</label><textarea autocomplete="off" id="clarification" rows="3" placeholder="For example: The call was around 4 pm that same day, after I paid."></textarea><button id="clarify" class="secondary">Update my case summary</button><details><summary>Advanced case editor</summary><p class="fine">You can give timing corrections in your own words above. Editing the sample here turns it into your own case.</p><textarea autocomplete="off" id="recordEditor" rows="16" spellcheck="false" aria-label="Structured case JSON"></textarea></details><label class="check"><input id="confirmed" type="checkbox"> I have checked the timeline, evidence labels and unresolved details.</label><button id="confirm" class="primary">Confirm timeline and open legal review →</button></div></section>
+</details><details id="historyPanel" hidden><summary>Case conversation</summary><div id="chatHistory"></div></details><label for="clarification">Anything to correct or add?</label><textarea autocomplete="off" id="clarification" rows="3" placeholder="For example: The call was around 4 pm that same day, after I paid."></textarea><button id="clarify" class="secondary">Update my case summary</button><details><summary>Advanced case editor</summary><p class="fine">You can give timing corrections in your own words above. Editing the sample here turns it into your own case.</p><textarea autocomplete="off" id="recordEditor" rows="16" spellcheck="false" aria-label="Structured case JSON"></textarea></details><label class="check"><input id="confirmed" type="checkbox"> I have checked the timeline and unresolved details.</label><button id="confirm" class="primary">Confirm timeline and open legal review →</button></div></section>
 <section id="stage1" class="stage" hidden>
 <div class="stage-heading"><h1>Legal review</h1><p class="lead">See which Indian laws may apply. Open a numbered citation to read the source.</p></div>
 <p class="fine">Case Companion displays provisions and court decisions from its reviewed Indian source library. If the library cannot answer a question, verify the current law with a qualified Indian lawyer.</p>
@@ -205,4 +199,4 @@
   <p><a id="legalSourcePage" hidden target="_blank" rel="noopener noreferrer">Open page in original official PDF ↗</a></p>
   <pre id="legalEntryText" class="source-text" hidden></pre>
 </dialog>
-<div id="printArea"></div><script src="/app.js?v=consumer-map"></script></body></html>
+<div id="printArea"></div><script src="/app.js?v=private-checklist"></script></body></html>

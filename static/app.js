@@ -211,7 +211,7 @@ function renderInsights() {
     $('focusedWhy').textContent = focus?.why || '';
     $('focusedAnswer').value = '';
     const map = insights?.fact_map;
-    $('factMap').hidden = !map;
+    $('factMap').hidden = !map?.rows.some(row => row.materials.length);
     $('factMapContent').innerHTML = map ? `
         <p class="fine">Evidence links are suggestions for review. Check what each passage actually says.</p>
         ${map.rows.map(row => `<article class="fact-row">
@@ -254,6 +254,15 @@ function reviewChangeLines(changes) {
     ];
 }
 
+function checklistHTML(rows) {
+    if (!rows?.length) return '';
+    return '<section class="scope"><h3>What to keep for your case</h3>' +
+        '<p>Use what you have. These records may help support your account. They are not all compulsory and do not guarantee an outcome. Check the filing requirements with the relevant authority.</p>' +
+        rows.map((row, index) => '<details class="case-issue"' + (index === 0 ? ' open' : '') + '><summary>' + esc(row.title) +
+            '</summary><p><strong>Check</strong> · ' + esc(row.fields) + '</p><p>' +
+            esc(row.purpose) + '</p></details>').join('') + '</section>';
+}
+
 function renderRecord() {
     const facts = [
         '<h3>What you want</h3><p>' + esc(record.goal) + '</p>',
@@ -263,8 +272,7 @@ function renderRecord() {
         record.context?.length ? '<h3>Background</h3>' + list(record.context) : '',
         record.asked?.length ? '<h3>Your questions</h3>' + list(record.asked) : '',
         '<h3>Timeline</h3>' + renderTimeline(record.events),
-        '<h3>Evidence reported or provided</h3>' + (record.evidence.length ? list(record.evidence) :
-            '<p>You can explore possible legal issues from your description and add supporting material later.</p>'),
+        checklistHTML(insights?.document_checklist),
     ];
     if (!insights?.follow_up && record.questions.length && !insights?.seen_questions?.length) {
         facts.push('<details><summary>Open questions from intake</summary>' + list(record.questions) + '</details>');
@@ -489,21 +497,12 @@ function citation(id, number) {
     $('citationDialog').showModal();
 }
 document.querySelectorAll('.step').forEach((b,i)=>b.onclick=()=>show(i));
-$('sample').onclick=()=>{demo=true;$('story').value=config.sample;$('language').value='English';$('evidence').value='';$('mode').textContent='Scripted sample · no AI call';notice('This is a fictional, scripted demonstration. Edit the story to leave sample mode.');};
+$('sample').onclick=()=>{demo=true;$('story').value=config.sample;$('language').value='English';$('mode').textContent='Scripted sample · no AI call';notice('This is a fictional, scripted demonstration. Edit the story to leave sample mode.');};
 function dirty(){demo=false;unlocked=0;document.querySelectorAll('.step').forEach((b,i)=>b.disabled=i>0);$('caseReview').hidden=true;$('documentOutput').hidden=true;$('mode').textContent=config?.live?'Live AI configured':'Offline extraction';}
-function noteEvidenceChange() {
-    if (record) {
-        notice('Evidence selection changed. Add a short case update to apply it to the timeline.');
-    } else {
-        dirty();
-    }
-}
-
-$('story').addEventListener('input',dirty);$('evidence').addEventListener('input',dirty);$('language').addEventListener('change',dirty);
+$('story').addEventListener('input',dirty);$('language').addEventListener('change',dirty);
 async function submitCaseUpdate(update, focus) {
     if (!update) throw new Error('Add a correction or update first.');
-    const evidence = $('evidence').value;
-    const result = await request('follow-up', {story: update, evidence, documents: selectedPages(),
+    const result = await request('follow-up', {story: update, documents: selectedPages(),
         question_key: focus?.key});
     rememberDraft();
     if (focus) remember('Case Companion', 'Follow-up question', focus.question);
@@ -530,24 +529,11 @@ $('skipFocus').onclick = () => task(async () => {
     insights = result.insights;
     renderInsights();
 });
-$('evidenceFile').onchange = async () => {
-    const guest = guestToken;
-    const file = $('evidenceFile').files[0];
-    if (!guest || !file) return;
-    if (!file.name.toLowerCase().endsWith('.txt') || file.size > 100000) {
-        notice('Choose a .txt file smaller than 100 KB.');
-        return;
-    }
-    const content = await file.text();
-    if (guest !== guestToken) return;
-    $('evidence').value += '\n\nEvidence file: ' + file.name + '\n' + content;
-    noteEvidenceChange();
-};
-$('intake').onclick=()=>task(async()=>{const result=await request('intake',{story:$('story').value,evidence:$('evidence').value,language:$('language').value,demo,documents:demo?[]:selectedPages()});if (!caseId) { $('procedureStage').value='unknown'; $('procedureDetails').value=''; updateProcedureQuestion(); } caseId=result.id;record=result.record;insights=result.insights;timelineChanges=null;reviewSnapshot=null;rememberDraft();remember('You', 'Story and evidence', [$('story').value, $('evidence').value].filter(Boolean).join('\n\n'));remember('Case Companion', 'Case summary and timeline', recordText(record));resetAnalysis();unlocked=0;$('mode').textContent=result.mode;$('documentOutput').hidden=true;renderRecord();$('caseReview').scrollIntoView({behavior:'smooth'});});
+$('intake').onclick=()=>task(async()=>{const result=await request('intake',{story:$('story').value,language:$('language').value,demo,documents:[]});clearPDFs();if (!caseId) { $('procedureStage').value='unknown'; $('procedureDetails').value=''; updateProcedureQuestion(); } caseId=result.id;record=result.record;insights=result.insights;timelineChanges=null;reviewSnapshot=null;rememberDraft();remember('You', 'What happened', $('story').value);remember('Case Companion', 'Case summary and timeline', recordText(record));resetAnalysis();unlocked=0;$('mode').textContent=result.mode;$('documentOutput').hidden=true;renderRecord();$('caseReview').scrollIntoView({behavior:'smooth'});});
 
 function shareInput() {
-    return {story: $('story').value, evidence: $('evidence').value,
-        language: $('language').value, documents: selectedPages()};
+    return {story: $('story').value,
+        language: $('language').value, documents: []};
 }
 
 function loadPluginDraft(result, input) {
@@ -556,10 +542,9 @@ function loadPluginDraft(result, input) {
     record = result.record;
     insights = result.insights;
     $('story').value = input.story;
-    $('evidence').value = input.evidence;
     $('language').value = result.language;
     restorePassages(result.documents);
-    remember('You', 'Story and evidence', [$('story').value, $('evidence').value].filter(Boolean).join('\n\n'));
+    remember('You', 'What happened', $('story').value);
     remember('ChatGPT', 'Draft timeline', recordText(record));
     $('mode').textContent = 'Private ChatGPT plugin';
     renderRecord();
@@ -904,8 +889,8 @@ function clearCaseScreen() {
     $('formatFields').replaceChildren();
     renderDraftFields();
     updateProcedureQuestion();
-    for (const id of ['story', 'evidence', 'draftText', 'sender', 'recipient', 'demand',
-        'reference', 'subject', 'facts', 'enclosures', 'procedureDetails', 'recordEditor', 'clarification', 'template', 'evidenceFile']) {
+    for (const id of ['story', 'draftText', 'sender', 'recipient', 'demand',
+        'reference', 'subject', 'facts', 'enclosures', 'procedureDetails', 'recordEditor', 'clarification', 'template']) {
         $(id).value = '';
     }
     for (const id of ['caseContent', 'citationContent', 'printArea', 'practiceScenario']) {
@@ -1046,7 +1031,6 @@ fetch('/api/config').then(r=>r.json()).then(c=>{
 });
 
 const pdfDocuments = new Map();
-let nextDocument = 1;
 
 function selectedPages() {
     const pages = [];
@@ -1061,66 +1045,10 @@ function selectedPages() {
 
 function clearPDFs() {
     pdfDocuments.clear();
-    nextDocument = 1;
-    $('pdfFile').value = '';
-    $('pdfPages').replaceChildren();
     if ($('passageDialog').open) $('passageDialog').close();
     $('passageText').textContent = '';
     $('passageTitle').textContent = '';
 }
-
-function renderPDFs() {
-    $('pdfPages').innerHTML = [...pdfDocuments].map(([id, entry]) => `
-        <div class="card">
-          <h3>${esc(id)} · ${esc(entry.name)}</h3>
-          <p class="fine">${entry.pages.length} of ${entry.pageCount} pages have readable text.</p>
-          ${entry.pages.map(page => `
-            <label class="check">
-                <input type="checkbox" data-pdf="${id}" value="${page.page}" ${page.selected ? 'checked' : ''}>
-                Use page ${page.page}${page.truncated ? ' (first 4,000 characters)' : ''}
-            </label>
-            <button type="button" class="quiet" data-passage="${id}:${page.page}">Preview page ${page.page}</button>
-          `).join('')}
-          <p><button type="button" class="quiet" data-remove-pdf="${id}">Remove PDF</button></p>
-        </div>`).join('');
-}
-
-$('pdfFile').onchange = () => task(async () => {
-    const input = $('pdfFile');
-    const file = input.files[0];
-    input.value = '';
-    if (!file) return;
-    if (file.size > 2_000_000) throw new Error('Choose a PDF under 2 MB.');
-    if (pdfDocuments.size >= 4 || nextDocument > 999) {
-        throw new Error('You can keep up to four PDFs in the workspace. Remove a PDF to add another.');
-    }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let binary = '';
-    for (let start = 0; start < bytes.length; start += 8192) {
-        binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
-    }
-    const result = await request('pdf-preview', {pdf: btoa(binary)});
-    pdfDocuments.set('D' + nextDocument++, {
-        name: file.name, pageCount: result.page_count, pages: result.pages,
-    });
-    noteEvidenceChange();
-    renderPDFs();
-});
-
-$('pdfPages').onchange = event => {
-    if (!event.target.matches('[data-pdf]')) return;
-    const page = pdfDocuments.get(event.target.dataset.pdf).pages.find(p => p.page === Number(event.target.value));
-    if (busy) { event.target.checked = Boolean(page.selected); return; }
-    page.selected = event.target.checked;
-    try {
-        selectedPages();
-    } catch (error) {
-        page.selected = event.target.checked = false;
-        notice(error.message);
-        return;
-    }
-    noteEvidenceChange();
-};
 
 function passageLinks(value) {
     return esc(value).replace(/\[(D[1-9]\d{0,2}) p\.(\d{1,2})\]/g, (ref, id, page) => {
@@ -1130,15 +1058,8 @@ function passageLinks(value) {
 }
 
 document.addEventListener('click', event => {
-    const button = event.target.closest('[data-passage], [data-remove-pdf]');
+    const button = event.target.closest('[data-passage]');
     if (!button || busy) return;
-    if (button.dataset.removePdf) {
-        const id = button.dataset.removePdf;
-        pdfDocuments.delete(id);
-        renderPDFs();
-        noteEvidenceChange();
-        return;
-    }
     const [id, number] = button.dataset.passage.split(':');
     const entry = pdfDocuments.get(id);
     const passage = entry?.pages.find(row => row.page === Number(number));
@@ -1264,7 +1185,7 @@ function openCaseFile(action) {
     const exporting = action === 'export';
     $('caseFileTitle').textContent = exporting ? 'Download entire chat' : 'Import previous chat';
     $('caseFileHelp').textContent = exporting
-        ? 'This file contains your conversation, timeline and selected PDF text. Choose a password you can remember. You’ll need it to reopen the file.'
+        ? 'This file contains your conversation, timeline and any excerpts from older backups. Choose a password you can remember. You’ll need it to reopen the file.'
         : 'Choose a saved case file and enter its password. Import replaces the current workspace. Download the current chat first if you want to keep it.';
     $('caseFileInput').hidden = $('caseFileLabel').hidden = exporting;
     $('caseFileInput').required = !exporting;
@@ -1297,7 +1218,7 @@ $('caseFileForm').onsubmit = event => {
                 rememberDraft();
                 const payload = {
                     version: 1, record, language: $('language').value, documents: selectedPages(),
-                    story: $('story').value, evidence: $('evidence').value, history: chatEntries,
+                    story: $('story').value, history: chatEntries,
                     seen_questions: insights?.seen_questions || [], review_snapshot: reviewSnapshot,
                     stage: $('procedureStage').value, details: $('procedureDetails').value,
                     pendingUpdate: $('clarification').value,
@@ -1344,7 +1265,6 @@ $('caseFileForm').onsubmit = event => {
                 reviewSnapshot = restored.review_snapshot;
                 chatEntries = saved.history;
                 $('story').value = typeof saved.story === 'string' ? saved.story : '';
-                $('evidence').value = typeof saved.evidence === 'string' ? saved.evidence : '';
                 $('clarification').value = typeof saved.pendingUpdate === 'string' ? saved.pendingUpdate : '';
                 $('language').value = saved.language || 'English';
                 $('procedureStage').value = Object.hasOwn(stageQuestions, saved.stage) ? saved.stage : 'unknown';
@@ -1374,9 +1294,7 @@ function restorePassages(documents) {
         const entry = pdfDocuments.get(id);
         entry.pages.push({...page, selected: true});
         entry.pageCount += 1;
-        nextDocument = Math.max(nextDocument, Number(id.slice(1)) + 1);
     }
-    renderPDFs();
 }
 
 $('guestGate').showModal();

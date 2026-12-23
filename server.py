@@ -15,7 +15,7 @@ import core
 import accounts
 from chat_handoff import ChatHandoff, LIFETIME_SECONDS, RECORD_FORMAT, ROUTE
 from case_intelligence import catalogue_excerpts, compare_record, compare_review, fact_map, next_question, review_snapshot
-from evidence_plan import build_evidence_plan
+from evidence_plan import build_evidence_plan, document_checklist
 from court_guidance import build_court_guidance
 from legal_documents import FORMATS
 from private_chat_plugin import VERSIONS, mcp_reply
@@ -81,6 +81,7 @@ def case_insights(case):
     record = case['record']
     seen = case.get('seen_questions', [])
     return {
+        'document_checklist': document_checklist(record),
         'fact_map': fact_map(record, case['documents']),
         'follow_up': next_question(record, core.retrieve(record), seen),
         'seen_questions': seen,

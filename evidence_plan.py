@@ -168,3 +168,58 @@ def build_evidence_plan(record, sources, procedure=None, laws=None):
         'scene_points': scene_points,
         'suggestions': suggestions,
     }
+
+def document_checklist(record):
+    """Suggest records to keep privately. This is not a list of mandatory filings."""
+    facts = ' '.join(e['description'] for e in record['events'])
+    rows = []
+
+    def add(title, fields, purpose):
+        rows.append(dict(title=title, fields=fields, purpose=purpose))
+
+    def mentions(pattern):
+        return re.search(r'\b(?:' + pattern + r')\b', facts, re.I)
+
+    if mentions(r'bought|purchased|ordered|seller|retailer|marketplace|refund|warranty|booked|restaurant|invoice|subscription|खरीदा|विक्रेता'):
+        add('Invoice or order confirmation',
+            'Buyer’s name if shown, seller’s legal name and address, purchase date, order number, item or service and price.',
+            'Connects the purchase to the right seller.')
+        add('Receipt or payment record',
+            'Payment date, amount, payee, transaction reference and any amount already refunded.',
+            'Shows what you paid and what may still be outstanding.')
+        if mentions(r'fault\w*|defect\w*|broke|broken|warranty|repair\w*|technician|stopped working|damaged|overheat\w*|vertical line'):
+            add('Warranty and inspection or repair report',
+                'Model and serial number, warranty dates, date the problem began, inspection date, technician’s findings and repair history.',
+                'Helps check whether the report concerns the same item and what the technician actually found.')
+        if mentions(r'deliver\w*|parcel|courier|shipment|dispatch\w*|never arrived'):
+            add('Delivery history',
+                'Tracking number, promised and actual dates, delivery address and any acknowledgement.',
+                'Helps compare the delivery claim with what happened.')
+        if mentions(r'advertis\w*|listing|offer|discount'):
+            add('Original offer or listing',
+                'Seller, product, advertised terms, date and the original link or screenshot.',
+                'Shows what was represented when you ordered.')
+        if mentions(r'complain\w*|support|refund\w*|replac\w*|promis\w*|refus\w*|denied|repair\w*'):
+            add('Complaint and complete replies',
+                'Complaint date, ticket number, sender, requested remedy, response dates, promises, deadlines and actual outcome.',
+                'Distinguishes a promised remedy from one you received.')
+    if mentions(r'food|restaurant|meal|poisoning|vomiting'):
+        add('Food order and any medical records',
+            'Outlet, meal and batch if known, purchase or delivery time, symptom onset, treatment dates and findings.',
+            'Helps compare the timing and other possible causes without assuming what caused the illness.')
+    if mentions(r'stole|stolen|theft|snatched'):
+        add('Ownership and incident records',
+            'Item description, serial number if available, last known location, time and report reference.',
+            'Helps identify the item and reconstruct when it went missing.')
+    if mentions(r'notice|hearing|commission order|court order'):
+        add('Notice or order and delivery record',
+            'Issuing authority, party names, case number, date received, directions and any hearing or response date.',
+            'Helps check which official directions apply and when to respond.')
+    if not rows:
+        add('Your dated account and any existing records',
+            'People involved, dates or approximate times, location, what you observed and the source of each detail.',
+            'Helps distinguish your observations from what someone else reported.')
+    add('Identity proof, if requested',
+        'Keep the original privately. Check that the name matches your filing and confirm which ID or address proof the receiving authority accepts.',
+        'Helps resolve identity or spelling differences. Do not enter ID numbers or send ID images here.')
+    return rows
