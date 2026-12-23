@@ -30,6 +30,14 @@ OpenAI and Gemini can also be configured through their compatible endpoints. Pre
 
 Guest mode defaults to local extraction and reference search. Select **Use live AI** before organising the story to opt in for that case. Live calls can send the story, pasted evidence, relevant selected PDF passages, and statute excerpts to the provider. OpenRouter requests require Zero Data Retention routing and deny provider data collection. OpenRouter account-level prompt logging and broadcast settings are managed separately. [OpenRouter data retention controls](https://openrouter.ai/blog/insights/zero-data-retention/) · [OpenRouter logging information](https://openrouter.ai/support)
 
+### Use an active ChatGPT conversation
+
+1. On **Your account**, add the story and any evidence you choose to share. Open **Organise with ChatGPT → Create handoff code**.
+2. Paste the generated instruction into a ChatGPT or Codex conversation that can make HTTPS POST requests. It reads the case, prepares a timeline and submits it using the same temporary code. The deployment needs no model API key for this workflow.
+3. When the conversation confirms submission, select **Load ChatGPT draft** on the same Case Companion tab. Review and confirm the timeline to open the usual legal review.
+
+The code grants temporary access to this case. It expires after ten minutes and is invalidated on submission, cancellation or session end. Take particular care with identifying details because the material goes into the ChatGPT conversation you select. Case Companion validates the draft and PDF references before you see it. Legal citations and document drafts still come from the existing review workflow. See [project structure](docs/PROJECT_STRUCTURE.md) for the handoff routes.
+
 ## Host the reviewer demo
 
 The hosted build runs the existing case workflow in one Waitress process behind managed HTTPS. It accepts guest sessions and disables both account endpoints and provider calls. No account database, persistent disk or API key is required. Active cases expire after 30 minutes of inactivity and clear when the process restarts. Reviewers can use the sample or enter fictional facts, and can save the generated Word draft or encrypted chat file on their device.

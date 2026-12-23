@@ -81,3 +81,39 @@ class HostedDemoTests(unittest.TestCase):
                 model.assert_not_called()
             finally:
                 post('guest-end', {'guest': guest})
+
+    def test_chatgpt_handoff_keeps_the_draft_in_its_original_session(self):
+        app = hosted.create_app(self.origin)
+
+        def post(path, payload, expected=200):
+            status, headers, body = self.call(app, '/api/' + path, payload, origin=self.origin)
+            self.assertEqual(status, expected, body)
+            self.assertEqual(headers['Cache-Control'], 'no-store')
+            return json.loads(body)
+
+        owner = {'guest': post('guest', {})['guest']}
+        other = {'guest': post('guest', {})['guest']}
+        story = 'On 8 March 2026 the kettle stopped working. I bought it on 6 March 2026.'
+        try:
+            with patch('core.model_json') as model:
+                started = post('chat-handoff/start', owner | {'story': story})
+                access = {'code': started['code']}
+                self.assertEqual(post('chat-handoff/read', access)['case_input']['story'], story)
+                self.assertTrue(post('chat-handoff/receive', owner)['pending'])
+                post('chat-handoff/receive', other, 404)
+                record = core.offline_intake(story, '')
+                record['events'][0]['basis'] = '[D9 p.1]'
+                post('chat-handoff/submit', access | {'record': record}, 400)
+                record['events'][0]['basis'] = 'Reported account'
+                post('chat-handoff/submit', access | {'record': record})
+                post('chat-handoff/read', access, 404)
+                post('chat-handoff/submit', access | {'record': record}, 404)
+                draft = post('chat-handoff/receive', owner)
+                case = owner | {'id': draft['id']}
+                post('analyse', case, 400)
+                self.assertTrue(post('confirm', case | {'record': draft['record']})['confirmed'])
+                post('analyse', case)
+                model.assert_not_called()
+        finally:
+            post('guest-end', owner)
+            post('guest-end', other)

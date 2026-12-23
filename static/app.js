@@ -7,6 +7,7 @@ let guestToken = null;
 let accountUsername = null;
 let idleTimer;
 let lockedButtons = [];
+let handoffInput = null;
 
 async function api(path, data = {}) {
     const guest = guestToken;
@@ -381,6 +382,55 @@ $('evidenceFile').onchange = async () => {
     noteEvidenceChange();
 };
 $('intake').onclick=()=>task(async()=>{const result=await request('intake',{story:$('story').value,evidence:$('evidence').value,language:$('language').value,demo,documents:demo?[]:selectedPages()});if (!caseId) { $('procedureStage').value='unknown'; $('procedureDetails').value=''; updateProcedureQuestion(); } caseId=result.id;record=result.record;insights=result.insights;timelineChanges=null;reviewSnapshot=null;rememberDraft();remember('You', 'Story and evidence', [$('story').value, $('evidence').value].filter(Boolean).join('\n\n'));remember('Case Companion', 'Case summary and timeline', recordText(record));resetAnalysis();unlocked=0;$('mode').textContent=result.mode;$('documentOutput').hidden=true;renderRecord();$('caseReview').scrollIntoView({behavior:'smooth'});});
+
+function clearHandoffPanel() {
+    handoffInput = null;
+    $('handoffPrompt').value = '';
+    $('handoffStatus').textContent = '';
+    $('handoffPanel').hidden = true;
+}
+
+$('startHandoff').onclick = () => task(async () => {
+    const input = {story: $('story').value, evidence: $('evidence').value,
+                   language: $('language').value, documents: selectedPages()};
+    const {code} = await request('chat-handoff/start', input);
+    handoffInput = input;
+    $('handoffPrompt').value = `Use the Case Companion handoff at ${location.origin}. ` +
+        `POST JSON {"code":"${code}"} to /api/chat-handoff/read. Read the returned case and instructions, ` +
+        `prepare a draft in the returned record_format, then POST JSON with the same code and ` +
+        `the draft as record to /api/chat-handoff/submit. Use the code only for these two requests.`;
+    $('handoffStatus').textContent = 'Waiting for ChatGPT to prepare the draft.';
+    $('handoffPanel').hidden = false;
+    $('handoffPrompt').select();
+});
+
+$('receiveHandoff').onclick = () => task(async () => {
+    const result = await request('chat-handoff/receive');
+    if (result.pending) {
+        $('handoffStatus').textContent = 'The draft is still pending. Try again after ChatGPT confirms it sent the draft.';
+        return;
+    }
+    const input = handoffInput;
+    clearCaseScreen();
+    caseId = result.id;
+    record = result.record;
+    insights = result.insights;
+    $('story').value = input?.story || '';
+    $('evidence').value = input?.evidence || '';
+    $('language').value = result.language;
+    restorePassages(result.documents);
+    remember('You', 'Story and evidence', [$('story').value, $('evidence').value].filter(Boolean).join('\n\n'));
+    remember('ChatGPT', 'Draft timeline', recordText(record));
+    $('mode').textContent = 'ChatGPT handoff';
+    renderRecord();
+    $('caseReview').scrollIntoView({behavior:'smooth'});
+});
+
+$('cancelHandoff').onclick = () => task(async () => {
+    await request('chat-handoff/cancel');
+    clearHandoffPanel();
+});
+
 const stageQuestions = {
     unknown: 'Has anyone filed a complaint or received an official document?',
     starting: 'What decision or outcome do you need help with first?',
@@ -574,6 +624,7 @@ $('print').onclick = () => {
     window.print();
 };
 function clearCaseScreen() {
+    clearHandoffPanel();
     caseId = null;
     record = null;
     insights = null;
@@ -610,6 +661,7 @@ function clearCaseScreen() {
     show(0);
 }
 $('clear').onclick = () => task(async () => {
+    if (handoffInput) await request('chat-handoff/cancel');
     if (caseId) await request('clear');
     clearCaseScreen();
 });
@@ -694,6 +746,7 @@ window.addEventListener('pageshow', event => {
 });
 fetch('/api/config').then(r=>r.json()).then(c=>{
     config=c;
+    $('chatHandoff').hidden = !c.chat_handoff;
     $('accountForm').hidden = c.accounts === false;
     $('demoInstructions').hidden = c.accounts !== false;
     if (c.accounts === false) {

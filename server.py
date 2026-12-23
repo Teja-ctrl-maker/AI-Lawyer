@@ -13,6 +13,7 @@ import time
 import urllib.parse
 import core
 import accounts
+from chat_handoff import ChatHandoff, INSTRUCTIONS, LIFETIME_SECONDS, RECORD_FORMAT, ROUTE
 from case_intelligence import catalogue_excerpts, compare_record, compare_review, fact_map, next_question, review_snapshot
 from evidence_plan import build_evidence_plan
 from court_guidance import build_court_guidance
@@ -25,6 +26,7 @@ class Session:
     deadline: float
     username: str | None
     live_calls: int = 0
+    chat_handoff: ChatHandoff | None = None
 
 
 GUESTS = {}
@@ -49,6 +51,9 @@ def expire_guests():
         now = time.monotonic()
         for guest in [token for token, session in GUESTS.items() if session.deadline <= now]:
             drop_guest(guest)
+        for session in GUESTS.values():
+            if session.chat_handoff and session.chat_handoff.deadline <= now:
+                session.chat_handoff = None
 
 
 def session_active(token):
@@ -217,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
         path=urllib.parse.urlsplit(self.path).path
         if path=='/api/config':
             return self.respond({'live':self.live_enabled(),'accounts':self.accounts_enabled,'guest_idle_seconds':GUEST_IDLE_SECONDS,
-                'model':os.getenv('LAWYER_MODEL','Not configured'),'build':core.BUILD_ID,
+                'model':os.getenv('LAWYER_MODEL','Not configured'),'build':core.BUILD_ID,'chat_handoff':True,
                 'sample':core.DEMO_STORY,'source_count':len(core.sources()),'document_formats':FORMATS})
         files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8')}
         if path not in files:
@@ -253,6 +258,17 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(payload,dict):
                 raise ValueError('Expected a JSON object.')
             expire_guests()
+            if self.path in (ROUTE + 'read', ROUTE + 'submit'):
+                with LOCK:
+                    handoff = next((session.chat_handoff for session in GUESTS.values()
+                                    if session.chat_handoff and session.chat_handoff.matches(payload.get('code'))), None)
+                    if handoff is None:
+                        return self.respond({'error':'The handoff code is invalid, expired or already used.'}, 404)
+                    if self.path == ROUTE + 'read':
+                        return self.respond({'instructions':INSTRUCTIONS, 'case_input':handoff.inputs,
+                                             'record_format':RECORD_FORMAT})
+                    handoff.submit(payload.get('record'))
+                    return self.respond({'status':'ready'})
             if self.path == '/api/guest':
                 return self.start_session()
             if self.path in ('/api/register', '/api/login'):
@@ -267,18 +283,43 @@ class Handler(BaseHTTPRequestHandler):
                     drop_guest(guest)
                     return self.respond({'ok': True})
                 GUESTS[guest].deadline = time.monotonic() + GUEST_IDLE_SECONDS
-            if self.path == '/api/pdf-preview':
-                return self.respond(extract_pdf(payload.get('pdf')))
-            if self.path == '/api/import':
-                record = core.validate_record(payload.get('record'))
-                documents = core.document_passages(payload.get('documents', []))
-                seen, previous_review = imported_history(payload)
-                language = payload.get('language', 'English')
-                if language not in ('English', 'Hindi', 'Hinglish'):
-                    raise ValueError('The saved file has an unsupported language.')
+            if self.path == ROUTE + 'start':
+                handoff = ChatHandoff.start(payload)
                 with LOCK:
                     if not session_active(guest):
                         return self.respond({'error':'Your guest session ended.'}, 401)
+                    GUESTS[guest].chat_handoff = handoff
+                return self.respond({'code':handoff.code, 'expires_in':LIFETIME_SECONDS})
+            if self.path == ROUTE + 'cancel':
+                with LOCK:
+                    session = GUESTS.get(guest)
+                    if session is not None:
+                        session.chat_handoff = None
+                return self.respond({'ok':True})
+            if self.path == '/api/pdf-preview':
+                return self.respond(extract_pdf(payload.get('pdf')))
+            if self.path in ('/api/import', ROUTE + 'receive'):
+                from_chat = self.path == ROUTE + 'receive'
+                if not from_chat:
+                    record = core.validate_record(payload.get('record'))
+                    documents = core.document_passages(payload.get('documents', []))
+                    seen, previous_review = imported_history(payload)
+                    language = payload.get('language', 'English')
+                    if language not in ('English', 'Hindi', 'Hinglish'):
+                        raise ValueError('The saved file has an unsupported language.')
+                with LOCK:
+                    if not session_active(guest):
+                        return self.respond({'error':'Your guest session ended.'}, 401)
+                    if from_chat:
+                        handoff = GUESTS[guest].chat_handoff
+                        if handoff is None:
+                            return self.respond({'error':'Start a new ChatGPT handoff first.'}, 404)
+                        if handoff.record is None:
+                            return self.respond({'pending':True})
+                        record, documents = handoff.record, handoff.documents
+                        language = handoff.inputs['language']
+                        seen, previous_review = [], None
+                        GUESTS[guest].chat_handoff = None
                     for old in [sid for sid, case in SESSIONS.items() if case['guest'] == guest]:
                         del SESSIONS[old]
                     sid = secrets.token_urlsafe(32)
@@ -288,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
                         'lock': threading.RLock(), 'seen_questions': seen, 'previous_review': previous_review,
                     }
                     case = SESSIONS[sid]
-                return self.respond({'id':sid, 'record':record, 'documents':documents,
+                return self.respond({'id':sid, 'record':record, 'documents':documents, 'language':language,
                                      'insights':case_insights(case), 'review_snapshot':previous_review})
             if self.path=='/api/intake':
                 language=payload.get('language','English')
