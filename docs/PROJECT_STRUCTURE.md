@@ -29,3 +29,11 @@ Run `python scripts/index_consumer_act.py` with PyMuPDF installed to rebuild the
 Run `python scripts/index_food_safety_act.py` with PyMuPDF installed to rebuild the Food Safety and Standards Act index. The script checks the official FSSAI PDF hash and applies the verified Jan Vishwas amendments in sections 59, 61 and 63. These entries link to both the amending Act and its commencement notification. The Legal library opens either index and searches its sections and schedules.
 
 After confirming a timeline, guests can send a question to `POST /api/legal-question`. `legal_answer` looks up explicit references, checks reviewed answer patterns, or retrieves a short ranked list. `LocalTimeline.choose_legal_passage` can select one passage using the existing loopback model. The backend renders approved wording or a source excerpt. Queries fall back to local retrieval when the model is unavailable, and ambiguous or unsupported questions can return a coverage message.
+
+## Consumer case preparation
+
+After confirmation, POST /api/analyse calls consumer_case.consumer_plan from server.py. The module uses case_intelligence.fact_map to link supplied pages to events and consumer_graph.graph to check section identifiers against the indexed Act. No external model calls or persistent storage are added. Events (E), notes (N), selected document pages, roles, issues, provisions and the goal are connected by labelled edges. static/app.js renders these as expandable issue rows and includes the strategy in the chat export. Update the latest stage and rerun the review to refresh the steps.
+
+English phrase matching proposes checks, not legal findings. Evidence notes are self-reported. Page matches and conflict cues require human review. Missing years, older transactions, disputes about use for resale and completed refunds need individual assessment. This component does not file a complaint or compute an authoritative deadline.
+
+Run python -m unittest discover -s tests -p test_consumer_case.py for assignment routing, additional fictional disputes, evidence associations, statutory links and procedure stages. Run python -m unittest discover -s tests for the complete suite.

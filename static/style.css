@@ -342,3 +342,12 @@ dialog::backdrop { background: #271b25a8; }
 #focusedFollowUp h3 { margin-top: 0; }
 #focusedFollowUp textarea { margin-top: 6px; }
 #focusedFollowUp .actions { align-items: baseline; }
+
+.consumer-plan { overflow-wrap: anywhere; }
+.consumer-plan h3 { margin: 1.3rem 0 .45rem; }
+.consumer-plan .scope h3 { margin-top: 0; }
+.case-issue { border-top: 1px solid var(--line); padding: .85rem 0; }
+.case-issue summary { cursor: pointer; font-weight: 650; color: var(--accent-dark); }
+.case-issue summary span { display: inline-block; margin-left: .5rem; font-size: .83rem; background: var(--accent-pale); padding: .15rem .6rem; border-radius: 1rem; }
+.case-issue[open] { padding-bottom: .35rem; }
+.consumer-plan a { color: var(--accent-dark); text-underline-offset: .15em; font-weight: 600; }

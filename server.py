@@ -22,6 +22,7 @@ from private_chat_plugin import VERSIONS, mcp_reply
 from research import extract_pdf
 from legal_retrieval import legal_answer
 from consumer_graph import review_links
+from consumer_case import consumer_plan
 
 SESSIONS = {}
 @dataclass
@@ -562,6 +563,7 @@ class Handler(BaseHTTPRequestHandler):
                         'guidance': core.PROCEDURE_GUIDANCE[procedure['stage']],
                     }
                     result['evidence_plan'] = build_evidence_plan(case['record'], candidates, procedure, result['laws'])
+                    result['consumer_case'] = consumer_plan(case['record'], case['documents'], procedure)
                     result['court_guidance'] = build_court_guidance(case['record'], candidates, procedure)
                     attach_scope_checks(result, candidates, case['record'], procedure)
                     current_review = review_snapshot(result)

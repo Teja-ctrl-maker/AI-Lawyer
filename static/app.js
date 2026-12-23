@@ -355,8 +355,48 @@ function renderEvidencePlan(plan) {
     section.hidden = false;
 }
 
+function consumerCaseCard(plan) {
+    const provisions = paths => paths.map(path => {
+        const source = plan.sections[path];
+        return `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.section)}</a>`;
+    }).join(' · ');
+    const issues = plan.issues.map(issue => {
+        const facts = issue.events.map(i => {
+            const event = record.events[i - 1];
+            return [`E${i}`, event.date || event.day, event.time, event.description].filter(Boolean).join(' · ');
+        });
+        const notes = issue.notes.map(i => `N${i} · ${record.evidence[i - 1]}`);
+        const pages = issue.pages.map(page => `${page.ref} · ${page.label} · ${page.excerpt}`);
+        return `<details class="case-issue">
+            <summary>${esc(issue.title)} <span>${esc(issue.status)}</span></summary>
+            <p><strong>${esc(issue.question)}</strong></p>
+            ${facts.length ? list(facts) : issue.contextual ? '' : '<p>Transaction details still needed.</p>'}
+            ${issue.contextual ? '<h4>Reported background</h4>' + list(record.context || []) : ''}
+            ${notes.length ? '<h4>Reported evidence</h4>' + list(notes) : ''}
+            ${pages.length ? '<h4>Possible document matches</h4>' + list(pages) : ''}
+            ${issue.conflicts.length ? '<h4>Check both accounts</h4>' + list(issue.conflicts) : ''}
+            <p>${esc(issue.action)}</p><p>${provisions(issue.sections)}</p>
+        </details>`;
+    }).join('');
+    const procedure = plan.edges.filter(edge => edge[0] === 'procedure').map(edge => edge[2]);
+    return `<article class="card consumer-plan"><h2>Your consumer case</h2>
+        <p><strong>What you want</strong> · ${esc(plan.goal)}</p>
+        <p><strong>Roles to verify</strong> · ${esc(plan.parties.join(' · ') || 'Identify the supplier from the transaction record.')}</p>
+        <div class="scope"><h3>What to do first</h3><p>${esc(plan.steps[0])}</p></div>
+        ${plan.flags.length ? '<h3>Check before proceeding</h3>' + list(plan.flags) : ''}
+        <h3>Case map and evidence</h3>
+        <p class="fine">Open each issue to trace the events, evidence and gaps. Document matches are unverified. Section links open the Consumer Protection Act, 2019 for review.</p>
+        ${issues}
+        ${plan.steps.length > 1 ? '<h3>What comes next</h3>' + list(plan.steps.slice(1)) : ''}
+        ${procedure.length ? '<p>Procedure · ' + provisions(procedure) + '</p>' : ''}
+        ${plan.can_start ?
+            '<p><a href="https://consumerhelpline.gov.in/" target="_blank" rel="noopener noreferrer">National Consumer Helpline</a> · <a href="https://e-jagriti.gov.in/help-docs/cc" target="_blank" rel="noopener noreferrer">Filing guide</a></p>' : ''}
+    </article>`;
+}
+
 function renderAnalysis() {
     const cards = [`<article class="card"><h2>Case overview</h2><p>${passageLinks(analysis.overview)}</p></article>`];
+    if (analysis.consumer_case) cards.unshift(consumerCaseCard(analysis.consumer_case));
     const indexedLaws = analysis.laws.map((law, index) => ({law, number: index + 1}));
     const groups = [
         ['supported', 'Possible starting points'],
@@ -683,7 +723,8 @@ async function runLegalReview(scrollToResults = true) {
     const guidance = document.createElement('div');
     guidance.className = 'card';
     guidance.innerHTML = `<h2>Next step for your stage</h2><p><strong>${esc(analysis.procedure.label)}</strong></p><p>${esc(analysis.procedure.guidance)}</p>`;
-    $('legalContent').prepend(guidance);
+    if (analysis.consumer_case) $('legalContent').firstElementChild.after(guidance);
+    else $('legalContent').prepend(guidance);
     $('practiceScenario').innerHTML = analysis.scenarios.map((scenario, index) =>
         `<option value="${index}">${esc(scenario.question)}</option>`).join('');
     $('practiceForm').hidden = !analysis.scenarios.length;
@@ -1187,7 +1228,12 @@ function analysisText({analysis: answer, sources}) {
             ].filter(Boolean).join('\n'))]
             .filter(Boolean).join('\n');
     });
-    return [answer.overview, answer.procedure?.guidance, answer.court_guidance && courtGuidanceText(answer.court_guidance),
+    const plan = answer.consumer_case;
+    const strategy = plan && [plan.goal, ...plan.flags, ...plan.steps, ...plan.issues.map(i =>
+        [i.title, i.status, i.question, i.action, ...i.events.map(n => 'E' + n), ...i.notes.map(n => 'N' + n),
+            ...i.pages.map(p => p.ref), ...i.sections.map(s => plan.sections[s].section)].join(' · ')),
+        ...Object.values(plan.sections).map(s => s.section + ' ' + s.url)].join('\n');
+    return [strategy, answer.overview, answer.procedure?.guidance, answer.court_guidance && courtGuidanceText(answer.court_guidance),
         answer.evidence_plan && evidencePlanText(answer.evidence_plan),
         ...laws, ...answer.next_steps, ...answer.limits, ...reviewChangeLines(answer.changes),
         ...answer.scenarios.map(item => [item.question, item.effect, item.preparation].join('\n'))]
