@@ -22,11 +22,11 @@ Open the localhost address printed in the terminal, then choose **Sign in**, **C
 
 ## Live AI
 
-Copy `.env.example` to `.env`, set `LAWYER_API_KEY`, and restart. The example uses `openai/gpt-oss-120b` through OpenRouter at `https://openrouter.ai/api/v1`. `LAWYER_MAX_TOKENS=3000` caps each completion. Store credentials in the ignored local `.env` file. [OpenRouter model API](https://openrouter.ai/openai/gpt-oss-120b/api)
+Copy `.env.example` to `.env`, set `LAWYER_API_KEY` to an OpenAI project key, and restart. The example uses `gpt-5.6-luna` at `https://api.openai.com/v1`. `LAWYER_MAX_TOKENS=3000` caps each completion. Store credentials in the ignored local `.env` file. For Railway, set the same model, base and key in the production service's Variables, set `CASE_COMPANION_LIVE_AI=1`, and deploy those changes. [GPT-5.6 Luna model](https://developers.openai.com/api/docs/models/gpt-5.6-luna)
 
 Live mode can return provider, quota or validation errors. The 20-case archive includes the original attempts and any retries.
 
-OpenAI and Gemini can also be configured through their compatible endpoints. Previous keys returned insufficient quota (OpenAI) or temporary unavailability (Gemini). No automatic provider fallback is used. A local compatible server can be used with an HTTP localhost base, model name, and `LAWYER_LOCAL_MODEL=1`.
+OpenRouter and Gemini can also be configured through their compatible endpoints. No automatic provider fallback is used. A local compatible server can be used with an HTTP localhost base, model name, and `LAWYER_LOCAL_MODEL=1`.
 
 Guest mode defaults to local extraction and reference search. Select **Use live AI** before organising the story to opt in for that case. Live calls can send the story, pasted evidence, relevant selected PDF passages, and statute excerpts to the provider. OpenRouter requests require Zero Data Retention routing and deny provider data collection. OpenRouter account-level prompt logging and broadcast settings are managed separately. [OpenRouter data retention controls](https://openrouter.ai/blog/insights/zero-data-retention/) · [OpenRouter logging information](https://openrouter.ai/support)
 
@@ -40,7 +40,7 @@ The code grants temporary access to this case. It expires after ten minutes and 
 
 ## Host the reviewer demo
 
-The hosted build runs the existing case workflow in one Waitress process behind managed HTTPS. It accepts guest sessions and disables both account endpoints and provider calls. No account database, persistent disk or API key is required. Active cases expire after 30 minutes of inactivity and clear when the process restarts. Reviewers can use the sample or enter fictional facts, and can save the generated Word draft or encrypted chat file on their device.
+The hosted build runs the case workflow in one Waitress process behind managed HTTPS and accepts guest sessions. The offline workflow and ChatGPT handoff require no model API key. Direct Live AI is available after the service variables are configured and the user opts in. Active cases expire after 30 minutes of inactivity and clear when the process restarts. Reviewers can use the sample or enter fictional facts, and can save the generated Word draft or encrypted chat file on their device.
 
 1. In Render, create a **Blueprint** from this repository. [Blueprint setup](https://render.com/docs/infrastructure-as-code)
 2. Review the compute plan before activating it. The supplied `render.yaml` selects Starter for a review link that stays awake between visits. Select Free if a cold start is acceptable. [Render service behavior](https://render.com/docs/faq)

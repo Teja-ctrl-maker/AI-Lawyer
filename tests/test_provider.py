@@ -38,6 +38,23 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(json.loads(request.data)['provider'],{'zdr':True,'data_collection':'deny'})
             self.assertNotIn('response_format', json.loads(request.data))
 
+    def test_direct_openai_luna_requests_json_without_legacy_parameters(self):
+        response = io.BytesIO(b'{"choices":[{"message":{"content":"{\\"ok\\":true}"}}]}')
+        settings = {'LAWYER_API_BASE': 'https://api.openai.com/v1',
+                    'LAWYER_MODEL': 'gpt-5.6-luna', 'LAWYER_API_KEY': 'test-only',
+                    'LAWYER_MAX_TOKENS': '3000'}
+        with patch.dict(os.environ, settings), patch('core.MODEL_OPENER.open', return_value=response) as send:
+            self.assertEqual(core.model_json('Return JSON', {}), {'ok': True})
+            request = send.call_args.args[0]
+            self.assertEqual(request.full_url, 'https://api.openai.com/v1/chat/completions')
+            body = json.loads(request.data)
+            self.assertEqual(body['model'], 'gpt-5.6-luna')
+            self.assertEqual(body['max_completion_tokens'], 3000)
+            self.assertEqual(body['reasoning_effort'], 'none')
+            self.assertEqual(body['response_format'], {'type': 'json_object'})
+            self.assertIs(body['store'], False)
+            self.assertFalse({'max_tokens', 'temperature', 'provider'} & body.keys())
+
     def test_provider_accepts_a_fenced_json_object(self):
         response=io.BytesIO(json.dumps({'choices':[{'message':{'content':'```json\n{"ok":true}\n```'}}]}).encode())
         with self.settings(),patch('core.MODEL_OPENER.open',return_value=response):

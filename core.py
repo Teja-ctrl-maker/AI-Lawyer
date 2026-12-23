@@ -19,7 +19,7 @@ from legal_documents import document_draft
 from research import CONCEPTS, concept_scores, has_phrase, normalise, relevant_passages
 
 ROOT = Path(__file__).resolve().parent
-BUILD_ID = 'chatgpt-handoff-v1'
+BUILD_ID = 'openai-luna-v1'
 for line in (ROOT / '.env').read_text(encoding='utf-8').splitlines() if (ROOT / '.env').exists() else []:
     if '=' in line and not line.lstrip().startswith('#'):
         k, v = line.split('=', 1)
@@ -107,9 +107,14 @@ Return ONLY a JSON object matching the requested schema, no markdown fences.
     max_tokens=int(os.getenv('LAWYER_MAX_TOKENS','3000'))
     if not 512<=max_tokens<=12000:
         raise ValueError('LAWYER_MAX_TOKENS must be between 512 and 12000.')
-    request_body = {'model': os.environ['LAWYER_MODEL'], 'temperature': 0.1,
-                       'max_tokens': max_tokens, 'messages': [{'role': 'system', 'content': system},
-                         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]}
+    model = os.environ['LAWYER_MODEL']
+    request_body = {'model': model, 'messages': [{'role': 'system', 'content': system},
+                    {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]}
+    if endpoint.hostname == 'api.openai.com' and model == 'gpt-5.6-luna':
+        request_body.update(max_completion_tokens=max_tokens, reasoning_effort='none',
+                            response_format={'type': 'json_object'}, store=False)
+    else:
+        request_body.update(max_tokens=max_tokens, temperature=0.1)
     if endpoint.hostname in ('openrouter.ai', 'eu.openrouter.ai', 'us.openrouter.ai'):
         request_body['provider'] = {'zdr': True, 'data_collection': 'deny'}
     data = json.dumps(request_body).encode()
