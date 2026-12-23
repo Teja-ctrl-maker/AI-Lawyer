@@ -529,7 +529,18 @@ $('skipFocus').onclick = () => task(async () => {
     insights = result.insights;
     renderInsights();
 });
-$('intake').onclick=()=>task(async()=>{const result=await request('intake',{story:$('story').value,language:$('language').value,demo,documents:[]});clearPDFs();if (!caseId) { $('procedureStage').value='unknown'; $('procedureDetails').value=''; updateProcedureQuestion(); } caseId=result.id;record=result.record;insights=result.insights;timelineChanges=null;reviewSnapshot=null;rememberDraft();remember('You', 'What happened', $('story').value);remember('Case Companion', 'Case summary and timeline', recordText(record));resetAnalysis();unlocked=0;$('mode').textContent=result.mode;$('documentOutput').hidden=true;renderRecord();$('caseReview').scrollIntoView({behavior:'smooth'});});
+$('intake').onclick = () => task(async () => {
+    if (!$('story').value.trim()) throw new Error('Enter what happened first.');
+    if (pluginRun) throw new Error('Cancel the current share before starting another timeline.');
+    $('pluginStatus').textContent = '';
+    if (!demo && config?.chat_plugin) {
+        const response = await fetch('/api/config', {cache: 'no-store'});
+        if (response.ok && (await response.json()).browser_linked &&
+            window.confirm('Share your full story with your linked ChatGPT for 10 minutes? You will need to ask ChatGPT to organise it. Choose Cancel to use the built-in organiser without sharing.')) {
+            return shareLinkedStory();
+        }
+    }
+    const result=await request('intake',{story:$('story').value,language:$('language').value,demo,documents:[]});clearPDFs();if (!caseId) { $('procedureStage').value='unknown'; $('procedureDetails').value=''; updateProcedureQuestion(); } caseId=result.id;record=result.record;insights=result.insights;timelineChanges=null;reviewSnapshot=null;rememberDraft();remember('You', 'What happened', $('story').value);remember('Case Companion', 'Case summary and timeline', recordText(record));resetAnalysis();unlocked=0;$('mode').textContent=result.mode;$('documentOutput').hidden=true;renderRecord();$('caseReview').scrollIntoView({behavior:'smooth'});});
 
 function shareInput() {
     return {story: $('story').value,
@@ -546,7 +557,7 @@ function loadPluginDraft(result, input) {
     restorePassages(result.documents);
     remember('You', 'What happened', $('story').value);
     remember('ChatGPT', 'Draft timeline', recordText(record));
-    $('mode').textContent = 'Private ChatGPT plugin';
+    $('mode').textContent = 'ChatGPT timeline';
     renderRecord();
     $('caseReview').scrollIntoView({behavior:'smooth'});
 }
@@ -602,7 +613,7 @@ async function checkPluginDraft(run) {
     }
 }
 
-$('sharePlugin').onclick = () => task(async () => {
+async function shareLinkedStory() {
     const input = shareInput();
     if (!input.story.trim()) throw new Error('Enter what happened before sharing your story.');
     const run = {input, caseId, record, editorText: $('recordEditor').value, guest: guestToken};
@@ -613,7 +624,7 @@ $('sharePlugin').onclick = () => task(async () => {
     $('cancelPlugin').hidden = false;
     $('pluginStatus').textContent = 'In ChatGPT, select Case Companion and say “Organise my shared case”. Leave this tab open for the draft.';
     pluginTimer = setTimeout(() => checkPluginDraft(run), 3000);
-});
+}
 
 $('cancelPlugin').onclick = () => task(async () => {
     await request('chat-handoff/cancel');
@@ -990,23 +1001,6 @@ window.addEventListener('pageshow', event => {
 });
 fetch('/api/config').then(r=>r.json()).then(c=>{
     config=c;
-    $('chatPlugin').hidden = !c.chat_plugin;
-    if (c.chat_plugin) {
-        $('intake').textContent = 'Create a timeline without AI';
-        $('intake').className = 'secondary';
-        const updateLink = linked => {
-            $('linkStatus').textContent = linked
-                ? 'This browser is linked. Share your story, then ask Case Companion in ChatGPT to organise it.'
-                : 'In ChatGPT, authenticate Case Companion in this browser with your private linking key. Return to this tab to share.';
-        };
-        updateLink(c.browser_linked);
-        window.addEventListener('focus', async () => {
-            try {
-                const response = await fetch('/api/config', {cache: 'no-store'});
-                if (response.ok) updateLink((await response.json()).browser_linked);
-            } catch { /* Sharing still verifies the browser on the server. */ }
-        });
-    }
     $('accountForm').hidden = c.accounts === false;
     $('demoInstructions').hidden = c.accounts !== false;
     if (c.accounts === false) {
@@ -1015,14 +1009,12 @@ fetch('/api/config').then(r=>r.json()).then(c=>{
         $('guestTitle').textContent = 'Case Companion reviewer demo';
     }
     $('consent').disabled=!c.live;
-    $('modeHelp').textContent = c.chat_plugin && !c.timeline_ai && !c.live
-        ? 'Keep this tab open. Your ChatGPT timeline will appear here for review.'
-        : c.timeline_ai
+    $('modeHelp').textContent = c.timeline_ai
         ? 'Case Companion uses its own AI to help order your story. Review the draft before confirming it.'
         : c.live && c.accounts === false
         ? 'Live AI can help organise an out-of-order story. If it is unavailable, turn it off to continue offline in English.'
         : c.live ? 'Local by default. OpenRouter requests require zero-retention routing.'
-        : 'Offline extraction is available in English.';
+        : 'Review the timeline before confirming your case.';
     $('kind').replaceChildren(...Object.keys(c.document_formats).map(kind => new Option(kind, kind)));
     $('kind').value = 'Case brief';
     renderDraftFields();
